@@ -120,10 +120,12 @@
     <!-- KDS-R1-05 heal: tabindex=0 + role=region + aria-label = Safari keyboard accessibility
          on scrollable overflow:auto region (axe-core 'scrollable-region-focusable' serious). -->
     <div
+      ref="corps"
       class="kds-card__body"
       tabindex="0"
       role="region"
       :aria-label="$t('label.kds_card_body_aria', { queue: order.queue_number || order.id })"
+      @scroll.passive="planifierMesure"
     >
       <!-- [Sprint 2A DEL-3 2026-05-16] Delivery block — only renders when
            the order is destined for delivery AND the backend has populated
@@ -168,6 +170,22 @@
         </div>
       </template>
       <div class="kds-card__body-fade"></div>
+      <!-- [CARTES COUPÉES 2026-11-22 · owner « corrige les cartes coupées »] Une longue commande
+           dépasse la hauteur de la carte : le reste défile DANS la carte, et le seul signal était
+           une barre grise de 8 px — invisible à 2 m (et absente sur un écran tactile). Un vrai
+           Uber du 21/11 cachait ainsi un Chicken Burger À CUIRE sous le pli. Ce bandeau dit
+           combien de produits sont cachés et fait défiler la carte au toucher ; il disparaît
+           quand tout est visible. Sticky : il reste collé au bas de la zone visible. -->
+      <button
+        v-if="produitsCaches > 0"
+        type="button"
+        class="kds-card__suite"
+        :data-testid="`kds-card-suite-${order.id}`"
+        @click.stop="voirLaSuite"
+      >
+        <span aria-hidden="true">▼</span>
+        {{ libelleSuite }}
+      </button>
     </div>
 
     <!-- FOOTER — bump CTA + (when awaiting counter encashment) a NON-blocking note -->
@@ -304,7 +322,34 @@ export default {
         },
     },
     emits: ['ready', 'reprint'],
+    data() {
+        return {
+            // Nombre de produits (blocs) entièrement ou partiellement sous le pli de la carte.
+            produitsCaches: 0,
+        };
+    },
+    mounted() {
+        this.planifierMesure();
+        if (typeof ResizeObserver === 'function' && this.$refs.corps) {
+            // La hauteur de la carte change avec la grille (4/6/8 colonnes), la fenêtre et les
+            // polices qui finissent de charger : on remesure à chaque changement de taille.
+            this._observateur = new ResizeObserver(() => this.planifierMesure());
+            this._observateur.observe(this.$refs.corps);
+        }
+    },
+    updated() {
+        // Une ligne ajoutée / retirée (commande modifiée, rupture) change ce qui dépasse.
+        this.planifierMesure();
+    },
+    beforeUnmount() {
+        if (this._observateur) this._observateur.disconnect();
+        if (this._mesureRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._mesureRaf);
+    },
     computed: {
+        libelleSuite() {
+            const n = this.produitsCaches;
+            return `${n} produit${n > 1 ? 's' : ''} de plus`;
+        },
         /**
          * [T-KDS-MENU-DOUBLON 2026-08-19 · GOAL owner] Lignes réellement affichées
          * au cuisinier.
@@ -580,6 +625,54 @@ export default {
             this._ctaInFlight = true;
             this.$emit('ready', this.order.id);
             setTimeout(() => { this._ctaInFlight = false; }, 1200);
+        },
+        /** Une mesure par image au plus : le défilement envoie des dizaines d'événements. */
+        planifierMesure() {
+            if (this._mesureRaf) return;
+            const raf = typeof requestAnimationFrame === 'function'
+                ? requestAnimationFrame
+                : (fn) => setTimeout(fn, 16);
+            this._mesureRaf = raf(() => {
+                this._mesureRaf = null;
+                this.mesurerProduitsCaches();
+            });
+        },
+        /**
+         * Compte les produits dont le BAS dépasse la zone visible de la carte (moins la place du
+         * bandeau lui-même, qui recouvre le bas). Un produit coupé à moitié compte : sa sauce ou
+         * son supplément peut être justement la partie cachée.
+         */
+        mesurerProduitsCaches() {
+            const corps = this.$refs.corps;
+            if (!corps) return;
+            const auFond = corps.scrollHeight - corps.scrollTop - corps.clientHeight <= 2;
+            if (corps.scrollHeight <= corps.clientHeight + 2 || auFond) {
+                this.produitsCaches = 0;
+                return;
+            }
+            const bandeau = corps.querySelector('.kds-card__suite');
+            const limite = corps.getBoundingClientRect().bottom - (bandeau ? bandeau.offsetHeight : 0);
+            const blocs = corps.querySelectorAll('.kds-card__item-block');
+            let caches = 0;
+            blocs.forEach((b) => {
+                if (b.getBoundingClientRect().bottom > limite + 1) caches += 1;
+            });
+            // Le contenu dépasse mais aucun bloc n'est compté (dernier bloc coupé de 1 px, bloc
+            // livraison) : on signale quand même qu'il reste quelque chose à lire.
+            this.produitsCaches = Math.max(caches, 1);
+        },
+        voirLaSuite() {
+            const corps = this.$refs.corps;
+            if (!corps) return;
+            const reduit = typeof window !== 'undefined' && window.matchMedia
+                && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const pas = Math.max(80, Math.round(corps.clientHeight * 0.8));
+            if (typeof corps.scrollBy === 'function') {
+                corps.scrollBy({ top: pas, behavior: reduit ? 'auto' : 'smooth' });
+            } else {
+                corps.scrollTop += pas;
+            }
+            this.planifierMesure();
         },
         onCardKeydownEnter() {
             // Poste tablette : aucune validation ici (le bouton n'existe pas, la touche non plus).
@@ -1009,6 +1102,37 @@ export default {
        scrollbar now visible, the fade is decorative only. */
     height: 8px;
     background: linear-gradient(to top, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+}
+
+/* [CARTES COUPÉES 2026-11-22] Bandeau « ▼ N produits de plus » : collé au bas de la zone
+   visible, pleine largeur, blanc sur noir (17:1), lisible à 2 m. Il ne se confond ni avec un
+   supplément (cadre noir étroit) ni avec une note (rouge) : bord supérieur orange Cayenne. */
+.kds-card__suite {
+    position: sticky;
+    /* −4 px = la marge intérieure basse du corps : sans ça, 4 px de la ligne cachée (un
+       supplément rouge) dépassaient sous le bandeau. */
+    bottom: -4px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: calc(100% + 32px);
+    margin: 6px -16px 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 0;
+    border-top: 4px solid #F4501E;
+    background: #111827;
+    color: #FFFFFF;
+    font-size: clamp(15px, 6.5cqw, 22px);
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+}
+.kds-card__suite:focus-visible {
+    outline: 3px solid #FFB800;
+    outline-offset: -3px;
 }
 
 /* [KDS-REPRINT 2026-07-13] Footer row: le CTA « Prêt » (flex:1) et le bouton
