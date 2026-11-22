@@ -1063,6 +1063,10 @@ Route::prefix('admin')->name('admin.')->middleware(['installed', 'apiKey', 'auth
         Route::delete('/item/{offer}/{offerItem}', [OfferItemController::class, 'destroy']);
     });
 
+    // [REMARQUES CLIENTS 2026-11-22] Remarques laissées sur le site — lecture seule, porte `permission:settings`
+    // (constructeur du contrôleur), isolation par branche (BranchScope du modèle).
+    Route::get('customer-feedback', [\App\Http\Controllers\Admin\CustomerFeedbackController::class, 'index'])->name('customer-feedback.index');
+
     // [APP HYBRIDE W2a · 2026-11-03] Vitrine distante (bandeaux, offres flash, couleurs) : brouillon → « Publier » (version +1)
     // → lue par l'application sans nouvelle version. Porte `permission:settings` (constructeur du contrôleur).
     Route::prefix('storefront')->name('storefront.')->group(function () {
@@ -2596,6 +2600,11 @@ Route::prefix('frontend')->name('frontend.')->middleware(['installed', 'apiKey',
             ->middleware('throttle:120,1,loyalty-qr') // [VG-2026-10-21 M1-002] compteur propre (un throttle nu partage le seau IP/compte)
             ->name('qr.generate');
     });
+
+    // [REMARQUES CLIENTS 2026-11-22] Remarque générale d'un client du site (« un problème, une suggestion ») — PUBLIC :
+    // la plupart des clients commandent sans compte. Plafonds par adresse et par commande DANS le contrôleur (réponse 429
+    // en français) ; aucune branche ni identité n'est lue dans la requête (voir FeedbackController).
+    Route::post('feedback', [\App\Http\Controllers\Frontend\FeedbackController::class, 'store'])->name('feedback.store');
 
     // [NFC / NOTIFICATIONS 2026-11-20] Abonnement Web Push des appareils des clients (voir config/webpush.php).
     // La clé publique est PUBLIQUE par construction (VAPID) ; s'abonner / se désabonner exige un client connecté.

@@ -182,6 +182,7 @@
                     <span
                       v-if="getProductBadge(product)"
                       class="kiosk-product-badge"
+                      :class="{ 'kiosk-product-badge--sold-out': isProductUnavailable(product) }"
                       :data-testid="`kiosk-product-badge-${product.id}`"
                     >
                       {{ getProductBadge(product) }}
@@ -203,6 +204,12 @@
 
                   <div class="kiosk-product-copy" :id="`kiosk-product-meta-${product.id}`">
                     <h2 class="kiosk-product-name">{{ sanitizeItemName(product.name) }}</h2>
+                    <!-- Produit en rupture : un mot aimable (ou la raison saisie par l'équipe) sous le nom. -->
+                    <p
+                      v-if="isProductUnavailable(product)"
+                      class="kiosk-product-soldout-note"
+                      :data-testid="`kiosk-product-soldout-note-${product.id}`"
+                    >{{ productUnavailableNote(product) }}</p>
                     <div v-if="productBadges(product).length" class="kiosk-product-flag-row" aria-hidden="false">
                       <KsBadge
                         v-for="b in productBadges(product)"
@@ -555,9 +562,32 @@ export default {
     productFilteredOutTooltip(product) {
       if (this.isProductCatalogAllowed(product)) return '';
       if (this.isProductUnavailable(product)) {
-        return product.unavailable_reason || this.$t('pos.item_86_d') || 'Épuisé';
+        return `${this.soldOutBadgeLabel()} — ${this.productUnavailableNote(product)}`;
       }
       return '';
+    },
+    /** Pastille d'un produit en rupture (clé propre à la borne : `pos.item_86_d` reste celle de la caisse). */
+    soldOutBadgeLabel() {
+      return this.$t('kiosk.catalog.sold_out_badge') || 'Victime de son succès';
+    },
+    /**
+     * Raison SAISIE par l'équipe, si elle existe. L'API envoie `availability_reason`
+     * (SimpleItemResource) — l'écran lisait `unavailable_reason`, jamais servi : une raison
+     * tapée par l'équipe ne s'affichait donc jamais. Les codes techniques du serveur
+     * (`stock_rupture`, `catalog_inactive`…) ne sont pas un texte pour le client : écartés.
+     */
+    staffUnavailableReason(product) {
+      const raw = product?.availability_reason ?? product?.unavailable_reason;
+      if (typeof raw !== 'string') return '';
+      const reason = raw.replace(/\s+/g, ' ').trim();
+      if (!reason || /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/.test(reason)) return '';
+      return reason.length > 70 ? `${reason.slice(0, 69).trimEnd()}…` : reason;
+    },
+    /** Ligne sous le nom d'un produit en rupture : la raison de l'équipe, sinon « De retour très vite ». */
+    productUnavailableNote(product) {
+      return this.staffUnavailableReason(product)
+        || this.$t('kiosk.catalog.sold_out_soon')
+        || 'De retour très vite';
     },
     onProductCardActivate(product, evt) {
       // [REPLAN_8 2026-08-24] `.prevent` sur `keydown.space` déplace l'activation du keyup natif
@@ -862,7 +892,7 @@ export default {
     },
 
     getProductBadge(product) {
-      if (this.isProductUnavailable(product)) return this.$t('pos.item_86_d') || 'Épuisé';
+      if (this.isProductUnavailable(product)) return this.soldOutBadgeLabel();
       if (product.is_featured == 5) return this.$t('kiosk.catalog.badge_new');
       if (this.hasOptions(product)) return this.$t('kiosk.catalog.badge_customize');
       return '';
@@ -903,6 +933,53 @@ export default {
 }
 .kiosk-product-card--filtered-out:active {
   transform: none;
+}
+
+/* Pastille « Victime de son succès » : texte long. Elle ne dépasse jamais la carte —
+   largeur bornée, passage à la ligne autorisé, plus d'inclinaison (un texte de trois
+   mots penché sortait du coin de la photo). Double classe : passe après le thème. */
+.kiosk-product-badge.kiosk-product-badge--sold-out {
+  inset-inline-start: 10px;
+  max-width: calc(100% - 20px);
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transform: none;
+  z-index: 1;
+}
+/* Carte couchée (4 produits et plus) : la photo n'est plus positionnée, la pastille
+   s'ancre à la carte — on la borne à la largeur de la photo. */
+.kiosk-product-grid--dense .kiosk-product-badge.kiosk-product-badge--sold-out {
+  max-width: min(46%, 220px);
+}
+.kiosk-product-soldout-note {
+  margin: 6px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--kiosk-text, #1A1410);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* 10 produits et plus : il ne reste que le nom et le prix sur une ligne — pas la place
+   d'une phrase de plus ; la pastille suffit. */
+.kiosk-product-grid--minimal .kiosk-product-soldout-note {
+  display: none;
+}
+/* Carte minimale (96 px de haut) : pastille remontée et un peu plus petite, pour rester
+   au-dessus du nom sans le toucher. */
+.kiosk-product-grid--minimal .kiosk-product-badge.kiosk-product-badge--sold-out {
+  top: 5px;
+  padding: 4px 10px;
+  font-size: 12px;
 }
 
 .kiosk-product-flag-row {

@@ -190,6 +190,8 @@ const V1_PRIMARY_SIDEBAR_MENUS = Object.freeze([
     // [APP HYBRIDE W2a · 2026-11-03] Vitrine de l'application (bandeaux, offres flash, couleurs) — réservée au responsable :
     // même porte que l'API (`settings`, voir MENU_URL_TO_PERMISSION_URL), permission existante portée par le rôle Admin.
     Object.freeze({ url: 'storefront', language: 'storefront', icon: 'fa-solid fa-store' }),
+    // [REMARQUES CLIENTS 2026-11-22] Remarques laissées par les clients du site (lecture seule) — même porte que l'API (`settings`).
+    Object.freeze({ url: 'customer-feedback', language: 'customer_feedback', icon: 'fa-solid fa-comment-dots' }),
     /*
      * [ROUE 2026-08-13 · propriétaire : « accès admin caisse »] Les écrans de la roue existaient
      * et fonctionnaient, mais aucun lien n'y menait depuis le back-office.
@@ -234,6 +236,8 @@ const MENU_URL_TO_PERMISSION_URL = Object.freeze({
     'uber-photo': 'pos-orders',
     // [APP HYBRIDE W2a · 2026-11-03] Même porte que l'API vitrine (`permission:settings`).
     storefront: 'settings',
+    // [REMARQUES CLIENTS 2026-11-22] Même porte que l'API (`permission:settings`).
+    'customer-feedback': 'settings',
     // [ETIQUETTES 2026-10-16] Même gate que la caisse — voir l'entrée de menu.
     labels: 'pos-orders',
     'labels/orders': 'pos-orders',

@@ -129,7 +129,9 @@ describe('V1 admin sidebar cleanup', () => {
         // [APP HYBRIDE W2a 2026-11-03] +1 : « Vitrine de l'app » (menu.storefront, porte `settings`) → 24 lignes.
         // Compteur remonté DANS la session qui livre l'entrée.
         expect(text).toContain('menu.storefront');
-        expect(wrapper.findAll('.db-sidebar-nav-menu')).toHaveLength(24);
+        // [REMARQUES CLIENTS 2026-11-22] +1 : « Remarques des clients » (menu.customer_feedback, porte `settings`) → 25 lignes.
+        expect(text).toContain('menu.customer_feedback');
+        expect(wrapper.findAll('.db-sidebar-nav-menu')).toHaveLength(25);
 
         // La roue doit être une vraie ANCRE, ouverte dans un nouvel onglet — pas un
         // router-link. C'est ce qui distingue un lien qui marche d'un lien mort.

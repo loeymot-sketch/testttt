@@ -63,7 +63,7 @@ class OrderTrackingService
             ];
         }
 
-        return $this->forOrder($order, $now);
+        return $this->forOrder($order, $now) + ['links' => $this->publicLinks()];
     }
 
     /**
@@ -152,8 +152,71 @@ class OrderTrackingService
             // (scheduled_at − kds.scheduled_lead_minutes, KitchenReleaseRule). Avant, l'application la disait « programmée »
             // jusqu'à l'heure du créneau, alors que la cuisine la préparait déjà. null sans heure programmée à venir.
             'en_cuisine_a' => $this->enCuisineA($order, $now),
+            // [SUIVI COMPTE À REBOURS 2026-11-22] Instant où la commande doit être prête selon le temps
+            // CHOISI par la caisse à l'acceptation (ISO-8601 avec décalage) : le site décompte vers cette
+            // cible au lieu de relire des minutes entières toutes les 5 s. null hors de ce cas précis.
+            'ready_target_at' => $this->cibleDePreparation($order, $status, $now),
             'server_time' => $now->toIso8601String(),
+            // Même instant que `server_time`, sous le nom attendu par le décompte du site : le navigateur
+            // corrige l'écart de son horloge avec celle du serveur. `server_time` reste servi tel quel.
+            'server_now' => $now->toIso8601String(),
         ];
+    }
+
+    /**
+     * [SUIVI COMPTE À REBOURS 2026-11-22] `accepted_at + preparation_time`, aux MÊMES conditions que le
+     * décompte de `estimateFor` (statut acceptée/en préparation, temps > 0, acceptation datée, temps
+     * réellement confirmé par la caisse) — jamais une cible que `wait_low` contredirait. Une livraison
+     * dont le départ de tournée est annoncé n'a pas de cible cuisine : c'est ce départ qui fait foi.
+     */
+    private function cibleDePreparation(Order|FrontendOrder $order, int $status, \Illuminate\Support\Carbon $now): ?string
+    {
+        if (! in_array($status, [OrderStatus::ACCEPT, OrderStatus::PREPARING], true)) {
+            return null;
+        }
+        $minutes = (int) ($order->preparation_time ?? 0);
+        $accepteeLe = $this->instant($order->accepted_at ?? null);
+        if ($minutes <= 0 || $accepteeLe === null
+            || $this->instant($order->preparation_time_confirmed_at ?? null) === null) {
+            return null;
+        }
+        if ($this->departLivraison($order, $now) !== null) {
+            return null;
+        }
+
+        return \Illuminate\Support\Carbon::createFromTimestamp($accepteeLe->getTimestamp() + $minutes * 60, config('app.timezone'))
+            ->toIso8601String();
+    }
+
+    /**
+     * [SUIVI 2026-11-22] Liens publics du restaurant (avis, réseaux) pour l'écran de suivi : ceux que
+     * l'exploitant a déjà réglés pour la roue, déjà publics par `GET /api/frontend/wheel/config`.
+     * Rien d'inventé : `null` quand un lien n'est pas réglé (TikTok n'a pas de réglage à ce jour).
+     * Un réglage illisible ne doit jamais faire tomber le suivi.
+     *
+     * @return array{review_url:?string,instagram_url:?string,facebook_url:?string,snapchat_url:?string,tiktok_url:?string}
+     */
+    public function publicLinks(): array
+    {
+        $liens = ['review_url' => null, 'instagram_url' => null, 'facebook_url' => null, 'snapchat_url' => null, 'tiktok_url' => null];
+        try {
+            $reglages = app(\App\Services\Wheel\WheelSettingsService::class);
+            $lus = [
+                'review_url' => $reglages->reviewUrl(),
+                'instagram_url' => $reglages->instagramUrl(),
+                'facebook_url' => $reglages->facebookUrl(),
+                'snapchat_url' => $reglages->snapchatUrl(),
+            ];
+        } catch (\Throwable) {
+            return $liens;
+        }
+        foreach ($lus as $cle => $url) {
+            $url = trim((string) $url);
+            // Seul un lien http(s) part vers le navigateur du client (jamais `javascript:` ni autre schéma).
+            $liens[$cle] = preg_match('#^https?://#i', $url) === 1 ? $url : null;
+        }
+
+        return $liens;
     }
 
     /**

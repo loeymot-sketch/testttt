@@ -105,8 +105,12 @@ class OrderController extends Controller
      */
     private function trackingPayload(Order|FrontendOrder $order): array
     {
-        return app(\App\Services\OrderTrackingService::class)->forOrder($order) + [
+        $suivi = app(\App\Services\OrderTrackingService::class);
+
+        return $suivi->forOrder($order) + [
             'tracking_token' => $order->tracking_token,
+            // [SUIVI 2026-11-22] Liens publics (avis, réseaux) déjà servis par la configuration de la roue.
+            'links' => $suivi->publicLinks(),
         ];
     }
 
