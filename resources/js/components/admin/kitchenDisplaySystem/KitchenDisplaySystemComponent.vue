@@ -3298,37 +3298,29 @@ export default {
 
 .kds-instruction {
   /* [NOTES-EN-GRAND 2026-10-19 · owner] Même règle que la disposition V2 (KdsOrderLine) : la note
-     du client est lue à un mètre, elle ne doit plus jamais être le détail le plus fin de la fiche. */
-  font-size: 1.4rem;
+     du client est lue à un mètre, elle ne doit plus jamais être le détail le plus fin de la fiche.
+     [OWNER 2026-11-22] BLANC sur CADRE ROUGE, 20 % plus grand (1,4 → 1,68 rem) — même bande que la V2. */
+  font-size: 1.68rem;
   font-weight: 800;
   line-height: 1.3;
-  border-left: 5px solid #e0e0e0;
-  padding-left: 0.4rem;
+  color: #ffffff;
+  background: #a91b1b;
+  border-radius: 6px;
+  padding: 0.2rem 0.5rem;
 }
 .kds-instruction--note {
-  color: #4e4b66;
-  border-left-color: #a0a3bd;
-  background: rgba(160, 163, 189, 0.08);
-  border-radius: 0 4px 4px 0;
-  padding: 0.2rem 0.35rem 0.2rem 0.4rem;
+  color: #ffffff;
+  background: #a91b1b;
 }
 .kds-instruction--exclusion {
-  color: #7c2d12;
-  border-left-color: #f97316;
-  background: #fff7ed;
+  color: #ffffff;
+  background: #a91b1b;
   font-weight: 900;
-  border-radius: 0 4px 4px 0;
-  padding: 0.2rem 0.35rem 0.2rem 0.4rem;
-  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.2);
 }
 .kds-instruction--allergen {
-  color: #7f1d1d;
-  border-left-color: #dc2626;
-  background: #fef2f2;
-  font-weight: 700;
-  border-radius: 0 4px 4px 0;
-  padding: 0.2rem 0.35rem 0.2rem 0.4rem;
-  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.35);
+  color: #ffffff;
+  background: #a91b1b;
+  font-weight: 900;
 }
 .kds-hint-banner {
   text-align: center;

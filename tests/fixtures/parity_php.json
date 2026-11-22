@@ -115,7 +115,7 @@
             "captured_at": "2026-07-06T19:39:37+02:00",
             "schema_version": 1
         },
-        "php": "FRI",
+        "php": "MENU FRITES BOISSON",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -299,7 +299,7 @@
             "captured_at": "2026-07-06T20:09:21+02:00",
             "schema_version": 1
         },
-        "php": "FRI",
+        "php": "MENU FRITES BOISSON",
         "supps": [],
         "menu": "",
         "instr": "MENU\n↳ Sauce frites: Andalouse",
@@ -624,7 +624,7 @@
             "uber_title": "Grande Frites",
             "schema_version": 1
         },
-        "php": "FRI",
+        "php": "GRANDE FRITES",
         "supps": [],
         "menu": "",
         "instr": "Sauce frites : Ketchup",
@@ -1514,7 +1514,7 @@
             "captured_at": "2026-08-05T10:43:28+02:00",
             "schema_version": 1
         },
-        "php": "BOL FRI | Tender | FRO",
+        "php": "BOL FRITES | Tender | FRO",
         "supps": [
             "+ Viande supplémentaire ×2"
         ],
@@ -2265,7 +2265,7 @@
             "captured_at": "2026-08-05T08:39:36+02:00",
             "schema_version": 1
         },
-        "php": "BOL FRI | Tender | SPI",
+        "php": "BOL FRITES | Tender | SPI",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -3271,7 +3271,7 @@
             "captured_at": "2026-08-05T06:54:21+02:00",
             "schema_version": 1
         },
-        "php": "BOL FRI | K | FRO",
+        "php": "BOL FRITES | K | FRO",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -3352,7 +3352,7 @@
             "captured_at": "2026-08-05T06:54:20+02:00",
             "schema_version": 1
         },
-        "php": "FRI | ALG",
+        "php": "GRANDE FRITES | ALG",
         "supps": [
             "+ Sauce supplémentaire ×2"
         ],
@@ -5871,7 +5871,7 @@
             "captured_at": "2026-08-05T02:46:17+02:00",
             "schema_version": 1
         },
-        "php": "FRI | ALG",
+        "php": "PETITE FRITES | ALG",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -5898,7 +5898,7 @@
             "captured_at": "2026-08-05T02:45:58+02:00",
             "schema_version": 1
         },
-        "php": "FRI | ALG",
+        "php": "PETITE FRITES | ALG",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -5925,7 +5925,7 @@
             "captured_at": "2026-08-05T02:45:11+02:00",
             "schema_version": 1
         },
-        "php": "FRI | ALG",
+        "php": "PETITE FRITES | ALG",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -5952,7 +5952,7 @@
             "captured_at": "2026-08-05T02:43:37+02:00",
             "schema_version": 1
         },
-        "php": "FRI | ALG",
+        "php": "PETITE FRITES | ALG",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -5979,7 +5979,7 @@
             "captured_at": "2026-08-02T05:32:40+02:00",
             "schema_version": 1
         },
-        "php": "FRI | ALG",
+        "php": "GRANDE FRITES | ALG",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -6601,7 +6601,7 @@
             "captured_at": "2026-07-29T15:27:21+02:00",
             "schema_version": 1
         },
-        "php": "FRI | KTP",
+        "php": "GRANDE FRITES | KTP",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -6628,7 +6628,7 @@
             "captured_at": "2026-07-29T15:26:39+02:00",
             "schema_version": 1
         },
-        "php": "FRI | KTP",
+        "php": "GRANDE FRITES | KTP",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -6655,7 +6655,7 @@
             "captured_at": "2026-07-29T15:24:26+02:00",
             "schema_version": 1
         },
-        "php": "FRI | KTP",
+        "php": "GRANDE FRITES | KTP",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -6699,7 +6699,7 @@
             "captured_at": "2026-07-29T15:23:06+02:00",
             "schema_version": 1
         },
-        "php": "FRI | KTP",
+        "php": "GRANDE FRITES | KTP",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -6760,7 +6760,7 @@
             "captured_at": "2026-07-29T05:57:08+02:00",
             "schema_version": 1
         },
-        "php": "FRI | KTP",
+        "php": "GRANDE FRITES | KTP",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -6821,7 +6821,7 @@
             "captured_at": "2026-07-29T05:56:55+02:00",
             "schema_version": 1
         },
-        "php": "FRI | KTP",
+        "php": "GRANDE FRITES | KTP",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -6848,7 +6848,7 @@
             "captured_at": "2026-07-29T05:56:53+02:00",
             "schema_version": 1
         },
-        "php": "FRI | KTP",
+        "php": "GRANDE FRITES | KTP",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -7037,7 +7037,7 @@
             "captured_at": "2026-07-29T05:32:48+02:00",
             "schema_version": 1
         },
-        "php": "FRI | MAY",
+        "php": "GRANDE FRITES | MAY",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -7424,7 +7424,7 @@
             "captured_at": "2026-07-29T05:32:43+02:00",
             "schema_version": 1
         },
-        "php": "FRI | BL",
+        "php": "GRANDE FRITES | BL",
         "supps": [
             "+ Sauce supplémentaire"
         ],
@@ -7537,7 +7537,7 @@
             "captured_at": "2026-07-29T05:32:33+02:00",
             "schema_version": 1
         },
-        "php": "BOL FRI | Tender | FRO",
+        "php": "BOL FRITES | Tender | FRO",
         "supps": [
             "+ Option Gratiné",
             "+ Œuf"
@@ -7723,7 +7723,7 @@
             "captured_at": "2026-07-29T05:29:18+02:00",
             "schema_version": 1
         },
-        "php": "FRI | MAY",
+        "php": "GRANDE FRITES | MAY",
         "supps": [],
         "menu": "",
         "instr": "",
@@ -7893,7 +7893,7 @@
             "captured_at": "2026-07-29T05:29:12+02:00",
             "schema_version": 1
         },
-        "php": "FRI | BL",
+        "php": "GRANDE FRITES | BL",
         "supps": [
             "+ Sauce supplémentaire"
         ],
@@ -8006,7 +8006,7 @@
             "captured_at": "2026-07-29T05:29:10+02:00",
             "schema_version": 1
         },
-        "php": "BOL FRI | Tender | FRO",
+        "php": "BOL FRITES | Tender | FRO",
         "supps": [
             "+ Option Gratiné",
             "+ Œuf"
@@ -8325,7 +8325,7 @@
             "captured_at": "2026-07-20T04:16:03+02:00",
             "schema_version": 1
         },
-        "php": "FRI",
+        "php": "FRITES SEULES",
         "supps": [],
         "menu": "",
         "instr": "",

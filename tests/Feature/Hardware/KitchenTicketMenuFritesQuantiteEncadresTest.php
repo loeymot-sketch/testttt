@@ -138,7 +138,9 @@ class KitchenTicketMenuFritesQuantiteEncadresTest extends TestCase
 
         $b = app(OrderReceiptEscPosRenderer::class)->renderKitchenTicket($order);
 
-        $this->assertStringContainsString(EscPosCommandBuilder::doubleSize(true).EscPosCommandBuilder::bold(true).'  '.self::inv(' Cheddar '), $b);
+        // [OWNER 2026-11-22] Largeur ×2 / HAUTEUR ×3 (« 20 % plus grand que l'actuel » : l'imprimante ne fait que des
+        // multiples entiers, ×3 est le cran juste au-dessus de 2×2). La largeur reste ×2 : même place par ligne.
+        $this->assertStringContainsString(EscPosCommandBuilder::textSize(2, 3).EscPosCommandBuilder::bold(true).'  '.self::inv(' Cheddar '), $b);
     }
 
     /** Papier 58 mm (32 col.) : un mot trop long pour la double largeur n'est JAMAIS coupé (régression C4-001). */

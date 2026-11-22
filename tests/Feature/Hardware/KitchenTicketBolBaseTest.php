@@ -24,7 +24,7 @@ class KitchenTicketBolBaseTest extends TestCase
 
     public function test_bol_bases_are_distinguished(): void
     {
-        $this->assertSame('BOL FRI', $this->code('Bol Frites'));
+        $this->assertSame('BOL FRITES', $this->code('Bol Frites'));
         $this->assertSame('BOL RIZ', $this->code('Bol Riz'));
         $this->assertNotSame($this->code('Bol Frites'), $this->code('Bol Riz'),
             'Le cuisinier doit pouvoir distinguer la base du bol.');

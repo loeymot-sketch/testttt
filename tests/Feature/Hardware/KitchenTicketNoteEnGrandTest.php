@@ -42,15 +42,27 @@ class KitchenTicketNoteEnGrandTest extends TestCase
         return app(OrderReceiptEscPosRenderer::class)->renderKitchenTicket($o, ['width_chars' => $width]);
     }
 
-    public function test_la_note_du_client_sort_en_gras_et_en_double_taille(): void
+    /** Une ligne de note = « deux espaces, bande inversée [ espace + texte + espace ] ». */
+    private static function bande(string $texte): string
+    {
+        return '  '.EscPosCommandBuilder::invert(true).' '.$texte.' '.EscPosCommandBuilder::invert(false);
+    }
+
+    /**
+     * [OWNER 2026-11-22 · « les instructions spéciales en blanc sur un cadre rouge, 20 % plus grand »]
+     * La note sort sur une BANDE INVERSÉE (blanc sur noir : une thermique n'imprime pas de rouge), largeur ×2
+     * et hauteur ×3 — l'imprimante ne sait faire que des multiples entiers, ×3 est le cran juste au-dessus de 2×2.
+     */
+    public function test_la_note_du_client_sort_en_bande_inversee_grande_et_grasse(): void
     {
         $b = $this->bytes($this->order('[sans oeuf]'));
 
         $this->assertStringContainsString(
-            EscPosCommandBuilder::doubleSize(true).EscPosCommandBuilder::bold(true).'  ** [sans oeuf]',
+            EscPosCommandBuilder::textSize(2, 3).EscPosCommandBuilder::bold(true).self::bande('[sans oeuf]'),
             $b,
-            'la note doit être ouverte en double taille + gras, juste avant son texte'
+            'la note doit être ouverte en 2×3 + gras, puis imprimée sur une bande inversée'
         );
+        $this->assertStringNotContainsString('** [sans', $b, 'le cadre inversé remplace le préfixe « ** »');
     }
 
     public function test_le_style_est_referme_apres_la_note(): void
@@ -59,6 +71,7 @@ class KitchenTicketNoteEnGrandTest extends TestCase
         $apres = substr($b, (int) strpos($b, 'sans oeuf'));
 
         $this->assertStringContainsString(EscPosCommandBuilder::bold(false).EscPosCommandBuilder::doubleSize(false), $apres, 'le gras et la double taille doivent être refermés');
+        $this->assertStringContainsString(EscPosCommandBuilder::invert(false), substr($apres, 0, 40), 'la bande inversée doit être refermée sur la ligne même');
     }
 
     public function test_une_note_longue_est_enroulee_jamais_coupee_en_double_largeur(): void
@@ -66,25 +79,29 @@ class KitchenTicketNoteEnGrandTest extends TestCase
         $note = 'sans oeuf dans la formule il y en a deja dans le sandwich merci beaucoup';
         $b = $this->bytes($this->order("[$note]"), 42);
 
-        // En double largeur, une ligne tient 21 caractères sur 42 colonnes : aucune ligne imprimée
-        // de la note ne doit les dépasser, et tous les mots doivent être là.
+        // En double largeur une ligne tient 21 caractères sur 42 colonnes : deux espaces d'indentation,
+        // un espace de chaque côté du texte, donc 17 caractères de note au plus par bande.
         foreach (explode(' ', $note) as $mot) {
             $this->assertStringContainsString($mot, $b, "le mot « $mot » de la note doit être imprimé");
         }
-        $debut = (int) strpos($b, '** [sans');
-        $fin = (int) strpos($b, "\n", (int) strpos($b, 'merci'));
-        foreach (explode("\n", substr($b, $debut, $fin - $debut + 1)) as $ligne) {
-            $visible = preg_replace('/[\x00-\x1f]|[!B]\x01|[!]\x11/', '', $ligne);
-            $this->assertLessThanOrEqual(24, mb_strlen(trim($visible)), "ligne trop large en double taille : « $visible »");
+        // Pas de drapeau /u : ce sont des OCTETS d'imprimante (CP858) — « Algérienne » n'y est pas
+        // de l'UTF-8 valide, et une regex Unicode échouerait sur tout le ticket sans rien dire.
+        preg_match_all('/  \x1DB\x01 (.*?) \x1DB\x00/s', $b, $m);
+        $this->assertNotEmpty($m[1], 'la note doit sortir en bandes inversées');
+        foreach ($m[1] as $texte) {
+            $this->assertLessThanOrEqual(17, mb_strlen($texte), "bande trop large en double taille : « $texte »");
         }
+        $this->assertGreaterThan(1, count($m[1]), 'une note longue fait plusieurs bandes');
     }
 
-    public function test_sans_note_aucun_gras_double_taille_en_plus(): void
+    public function test_sans_note_aucune_bande_en_plus(): void
     {
         $avec = $this->bytes($this->order('[sans oeuf]'));
         $sans = $this->bytes($this->order(''));
 
+        // « *** EMPORTER *** » de l'en-tête contient « ** » : on cherche l'ANCIEN préfixe de note.
         $this->assertStringNotContainsString('  ** ', $sans);
-        $this->assertGreaterThan(substr_count($sans, EscPosCommandBuilder::doubleSize(true)), substr_count($avec, EscPosCommandBuilder::doubleSize(true)));
+        $this->assertGreaterThan(substr_count($sans, EscPosCommandBuilder::textSize(2, 3)), substr_count($avec, EscPosCommandBuilder::textSize(2, 3)));
+        $this->assertGreaterThan(substr_count($sans, EscPosCommandBuilder::invert(true)), substr_count($avec, EscPosCommandBuilder::invert(true)));
     }
 }

@@ -35,9 +35,9 @@ describe('KDS — suppléments agrandis (R-071)', () => {
         expect(px(supp, 'font-size')).toBeGreaterThanOrEqual(px(rule('.kds-line__name'), 'font-size'));
     });
 
-    it('reste blanc, gras, sur cadre noir', () => {
+    it('reste blanc, gras, sur cadre ROUGE (owner 2026-11-22 : avant, noir)', () => {
         expect(prop(supp, 'color').toUpperCase()).toBe('#FFFFFF');
-        expect(prop(supp, 'background').toUpperCase()).toBe('#000000');
+        expect(prop(supp, 'background').toUpperCase()).toBe('#A91B1B');
         expect(Number(prop(supp, 'font-weight'))).toBeGreaterThanOrEqual(800);
     });
 

@@ -1347,7 +1347,13 @@ final class KitchenTicketSymbolicFormatter
      * @var array<int, string> motifs cherchés dans le nom NORMALISÉ (sans accent, minuscule)
      */
     // [OWNER 2026-11-12] « 5 Tenders » s'écrivait « TEN » (le « 5 » sauté comme une quantité) : écrit en entier « 5 TENDERS ».
-    private const CODE_ECRIT_EN_ENTIER = ['cheese', 'chicken', 'menu enfant', 'tenders'];
+    // [OWNER 2026-11-22 · « la frite ou la grande frite, on ne peut pas mettre les 3 premières lettres »]
+    // Les SIX frites du catalogue (Petite/Grande, nature, cheddar fondu, cheddar + oignons frits) sortaient
+    // TOUTES « FRI » : une petite et une grande — donc une portion et DEUX au bain — se lisaient pareil.
+    // « sandwich » : « Sandwich 2 Viandes » sortait « SAN », qui ne dit pas quel sandwich (« tu mets que 3
+    // lettres de sandwich, c'est pas ça »). « hamburger » : le futur « Hamburger Original » ne doit pas finir
+    // « HAM » (jambon). Jumeau STRICT : kdsSymbolic.js CODE_ECRIT_EN_ENTIER.
+    private const CODE_ECRIT_EN_ENTIER = ['cheese', 'chicken', 'menu enfant', 'tenders', 'frite', 'sandwich', 'hamburger'];
 
     // [F-KITCHEN-BOL-BASE 2026-07-15] Mots-catégorie dont la BASE distinctive suit dans le nom
     // (« Bol Frites » vs « Bol Riz » — sans variation « base », le nom est le seul porteur).

@@ -292,13 +292,16 @@ export default {
    restaient PLUS PETITS que le produit (18 px symbolique, 22 px en-tête) : on passe à 22 px, au moins
    la taille du nom. `nowrap` faisait déborder un nom long hors d'une fiche étroite (8 colonnes) : on
    revient à la ligne ENTRE les mots seulement (jamais dans un mot — régression C4-001), borné à la fiche. */
+/* [OWNER 2026-11-22] « les suppléments et les instructions spéciales : écrits en BLANC sur un CADRE ROUGE,
+   20 % plus grands — les cuisiniers oublient de les mettre ». Avant : blanc sur noir, 22 px. Maintenant :
+   blanc sur #A91B1B (7,3:1, au-dessus du seuil 7:1 du banc de lisibilité), 26 px (22 × 1,2). */
 .kds-line__supplement {
   display: inline-block;
-  background: #000000;
+  background: #A91B1B;
   color: #FFFFFF;
   padding: 3px 10px;
   border-radius: 5px;
-  font-size: 22px;
+  font-size: 26px;
   font-style: normal;
   font-weight: 900;
   margin-inline-end: 8px;
@@ -335,21 +338,26 @@ export default {
    la taille d'un détail. Maintenant : 24 px gras 800 droit (l'italique fin se lit mal à un mètre),
    barre pleine à gauche pour que l'œil la trouve sans chercher. Les couleurs ne changent pas :
    leur contraste ≥ 7:1 est déjà verrouillé par kdsLisibiliteCuisine.spec.js. */
+/* [OWNER 2026-11-22] La note passe en BLANC sur CADRE ROUGE, 20 % plus grande (24 → 29 px) : tout ce que le
+   client demande d'inhabituel (note, exclusion, allergène) sort sur la même bande rouge, que l'œil trouve sans
+   chercher. Les trois variantes ne se distinguent plus par la couleur mais par le poids (900) et le « ⚠ ». */
 .kds-line__instruction {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 24px;
+  font-size: 29px;
   font-style: normal;
   font-weight: 800;
   margin-inline-start: 44px;
-  padding-inline-start: 10px;
-  border-inline-start: 6px solid currentColor;
+  padding: 4px 12px;
+  background: #A91B1B;
+  color: #FFFFFF;
+  border-radius: 6px;
   margin-top: 6px;
   line-height: 1.25;
 }
 .kds-line__instruction-prefix {
-  opacity: 0.55;
+  opacity: 0.8;
   font-style: normal;
 }
 /* [W6-ADV B-3 2026-07-06] Note multi-lignes (« BOISSON: Hawaï 33cl\n[bien cuit svp] ») :
@@ -363,14 +371,14 @@ export default {
   min-width: 0;
 }
 .kds-instruction--note {
-  color: #111827;
+  color: #FFFFFF;
 }
 .kds-instruction--exclusion {
-  color: #7C2D12;
+  color: #FFFFFF;
   font-weight: 900;
 }
 .kds-instruction--allergen {
-  color: #7C2D12;
+  color: #FFFFFF;
   font-weight: 900;
 }
 

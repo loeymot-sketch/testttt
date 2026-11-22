@@ -370,7 +370,9 @@ const CODE_BASE_WORDS = ['bol', 'galette'];
  */
 // [OWNER 2026-11-12 · « pour les cinq tenders, écris-le en complet, là ça s'écrit que TEN »] « 5 Tenders » : le « 5 »
 // était sauté comme une quantité et il ne restait que « TEN ». Écrit en entier : « 5 TENDERS ».
-const CODE_ECRIT_EN_ENTIER = ['cheese', 'chicken', 'menu enfant', 'tenders'];
+// [OWNER 2026-11-22] « frite », « sandwich », « hamburger » écrits en entier — voir le jumeau PHP pour la
+// démonstration (les six frites sortaient toutes « FRI », « Sandwich 2 Viandes » sortait « SAN »).
+const CODE_ECRIT_EN_ENTIER = ['cheese', 'chicken', 'menu enfant', 'tenders', 'frite', 'sandwich', 'hamburger'];
 
 /**
  * [OWNER SANDWICH-CLASSIQUE 2026-08-12] « Sandwich Classique » / « Galette Classique » ne portent
@@ -1061,7 +1063,8 @@ function portionsFrites(itemName, snap, instruction, addons) {
     if (/\bfrites?\b/i.test(itemName) && !/\bmenu\b|\bformule\b/i.test(itemName)) {
         const tailles = (snap?.lines || snap?.variations || [])
             .map((l) => String(l?.variation_name || l?.name || l?.value || '')).join(' ');
-        return EST_GRANDE.test(`${itemName} ${tailles}`) ? 2 : 1;
+        // [OWNER 2026-11-22] Un BOL de frites consomme DEUX portions, comme une grande — jumeau PHP.
+        return (EST_BOL.test(itemName) || EST_GRANDE.test(`${itemName} ${tailles}`)) ? 2 : 1;
     }
 
     // (C) Canal ADDON (borne, web). La liste est celle que readAddons() a déjà résolue : le

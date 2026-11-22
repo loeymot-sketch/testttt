@@ -92,7 +92,7 @@ describe('symbolicMainLine — owner examples', () => {
                 ],
             },
         };
-        expect(symbolicMainLine(item)).toBe('G | SAN | P | STO | SAM');
+        expect(symbolicMainLine(item)).toBe('G | SANDWICH | P | STO | SAM');
     });
 
     it('tacos / viande hachée / mayonnaise (no size, no crudités) → "Tacos | K | MAY"', () => {
@@ -121,7 +121,7 @@ describe('symbolicMainLine — owner examples', () => {
             },
         };
         // support omitted (no pain choice, not tacos), no taille, no viande
-        expect(symbolicMainLine(item)).toBe('SAN | SO | BL');
+        expect(symbolicMainLine(item)).toBe('SANDWICH | SO | BL');
     });
 
     it('two meats (Tacos) are space-joined and the size is dropped', () => {
@@ -237,7 +237,7 @@ describe('renderItemSymbolic — line list for the KDS card', () => {
         };
         const out = renderItemSymbolic(item);
         // crudités = SO (free only); Oignons frits stays a paid supplement line.
-        expect(out.lines[0].label).toBe('SAN | SO | MAY');
+        expect(out.lines[0].label).toBe('SANDWICH | SO | MAY');
         const sup = out.lines.filter((l) => l.type === 'supplement').map((l) => l.label);
         expect(sup).toEqual(['⭐ Oignons frits']);
     });
@@ -295,7 +295,7 @@ describe('renderItemSymbolic — line list for the KDS card', () => {
         const frites = renderItemSymbolic({ item_name: 'Bol Frites', quantity: 1, composition_snapshot: { lines: [] } });
         const riz = renderItemSymbolic({ item_name: 'Bol Riz', quantity: 1, composition_snapshot: { lines: [] } });
         expect(frites.lines[0].label).not.toBe(riz.lines[0].label);
-        expect(frites.lines[0].label.toUpperCase()).toContain('BOL FRI');
+        expect(frites.lines[0].label.toUpperCase()).toContain('BOL FRITES');
         expect(riz.lines[0].label.toUpperCase()).toContain('BOL RIZ');
     });
 

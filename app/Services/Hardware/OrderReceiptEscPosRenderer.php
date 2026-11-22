@@ -642,11 +642,16 @@ final class OrderReceiptEscPosRenderer
                 // seul se lisait comme un autre supplément.
                 $placeDouble = max(4, $halfW - 4);
                 $double = mb_strlen($label) <= $placeDouble;
-                $b .= ($double ? EscPosCommandBuilder::doubleSize(true) : '').EscPosCommandBuilder::bold(true);
+                // [OWNER 2026-11-22 · « 20 % plus grand que l'actuel »] Le supplément passe de 2×2 à
+                // largeur ×2 / HAUTEUR ×3 (hauteur +50 %). L'imprimante ne sait faire que des multiples
+                // ENTIERS (GS ! 1..8) : 20 % exacts n'existent pas, ×3 en hauteur est le cran juste au-dessus.
+                // La largeur reste à ×2 : la place par ligne (et donc l'enroulement) ne change pas.
+                // Repli (libellé trop long) : pleine largeur, hauteur ×3, au lieu de la double hauteur.
+                $b .= EscPosCommandBuilder::textSize($double ? 2 : 1, 3).EscPosCommandBuilder::bold(true);
                 foreach (EscPosCommandBuilder::wrapIndented($label, $double ? $placeDouble : $w - 6, '') as $supLine) {
                     $b .= '  '.EscPosCommandBuilder::invert(true).' '.$supLine.' '.EscPosCommandBuilder::invert(false).EscPosCommandBuilder::textLine('');
                 }
-                $b .= EscPosCommandBuilder::bold(false).($double ? EscPosCommandBuilder::doubleSize(false).EscPosCommandBuilder::doubleHeight(true) : '');
+                $b .= EscPosCommandBuilder::bold(false).EscPosCommandBuilder::doubleHeight(true);
             }
             // [W3-FIX-C 2026-07-06] Boissons (addon drink / menu_boisson) en GRAS,
             // même gabarit width-safe que menu/suppléments (jamais coupées à 32 col).
@@ -661,11 +666,18 @@ final class OrderReceiptEscPosRenderer
             // GRAS et en DOUBLE TAILLE, comme la ligne produit : « on oublie de les lire » quand elle
             // est écrite plus petit que tout le reste. Enroulée à la MOITIÉ de la largeur (un
             // caractère double largeur prend 2 colonnes) pour ne jamais être coupée par l'imprimante.
+            // [OWNER 2026-11-22 · « les instructions spéciales en blanc sur un cadre rouge, 20 % plus grand »]
+            // La note sort sur la MÊME bande inversée que les suppléments (blanc sur noir — une thermique
+            // n'imprime pas de rouge), à la même taille (largeur ×2, hauteur ×3). Le cadre remplace le
+            // préfixe « ** » : il est le signal. Même budget de place que les suppléments (un espace de chaque
+            // côté + l'indentation), donc jamais coupé par l'imprimante ; une note longue fait plusieurs
+            // bandes, enroulées entre les mots.
             if ($blk['notes'] !== []) {
-                $b .= EscPosCommandBuilder::doubleSize(true).EscPosCommandBuilder::bold(true);
+                $placeNote = max(4, $halfW - 4);
+                $b .= EscPosCommandBuilder::textSize(2, 3).EscPosCommandBuilder::bold(true);
                 foreach ($blk['notes'] as $n) {
-                    foreach (EscPosCommandBuilder::wrapIndented('** '.$n, $halfW, '  ') as $noteLine) {
-                        $b .= EscPosCommandBuilder::textLine($noteLine);
+                    foreach (EscPosCommandBuilder::wrapIndented($n, $placeNote, '') as $noteLine) {
+                        $b .= '  '.EscPosCommandBuilder::invert(true).' '.$noteLine.' '.EscPosCommandBuilder::invert(false).EscPosCommandBuilder::textLine('');
                     }
                 }
                 $b .= EscPosCommandBuilder::bold(false).EscPosCommandBuilder::doubleSize(false).EscPosCommandBuilder::doubleHeight(true);

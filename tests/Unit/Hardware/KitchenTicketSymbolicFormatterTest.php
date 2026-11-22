@@ -34,7 +34,7 @@ class KitchenTicketSymbolicFormatterTest extends TestCase
                 ['extra_name' => 'Oignon'],
             ],
         ];
-        $this->assertSame('G | SAN | P | STO | SAM', $this->f->mainLine('Sandwich', $snap));
+        $this->assertSame('G | SANDWICH | P | STO | SAM', $this->f->mainLine('Sandwich', $snap));
     }
 
     public function test_tacos_main_line_with_default_support(): void
@@ -87,7 +87,7 @@ class KitchenTicketSymbolicFormatterTest extends TestCase
             'lines' => [['attribute_name' => 'Sauce', 'variation_name' => 'Blanche']],
             'extras' => [['extra_name' => 'Oignon'], ['extra_name' => 'Salade']],
         ];
-        $this->assertSame('SAN | SO | BL', $this->f->mainLine('Sandwich', $snap));
+        $this->assertSame('SANDWICH | SO | BL', $this->f->mainLine('Sandwich', $snap));
     }
 
     public function test_meat_not_dropped_when_attribute_name_null(): void
@@ -204,7 +204,7 @@ class KitchenTicketSymbolicFormatterTest extends TestCase
             ],
         ];
         // crudités = S + O (free garnitures only), NOT a 2nd O from "Oignons frits".
-        $this->assertSame('SAN | SO | MAY', $this->f->mainLine('Sandwich', $snap));
+        $this->assertSame('SANDWICH | SO | MAY', $this->f->mainLine('Sandwich', $snap));
         $this->assertSame(['+ Oignons frits'], $this->f->supplementLines($snap));
     }
 

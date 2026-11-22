@@ -75,14 +75,31 @@ describe('ligne produit à supplément : « # » gras', () => {
     });
 });
 
-describe('suppléments : blanc gras sur noir, jamais jaune', () => {
-    it('la règle CSS est blanc sur noir, gras', () => {
+// [OWNER 2026-11-22] Suppléments ET notes : blanc gras sur CADRE ROUGE (avant : noir), 20 % plus grands.
+const ROUGE_CADRE = '#A91B1B';
+
+describe('suppléments : blanc gras sur cadre rouge, jamais jaune', () => {
+    it('la règle CSS est blanc sur rouge, gras, ≥ 7:1', () => {
         const body = rule(LINE, '.kds-line__supplement');
         expect(body).not.toBeNull();
         expect(prop(body, 'color').toUpperCase()).toBe('#FFFFFF');
-        expect(prop(body, 'background').toUpperCase()).toBe('#000000');
+        expect(prop(body, 'background').toUpperCase()).toBe(ROUGE_CADRE);
         expect(Number(prop(body, 'font-weight'))).toBeGreaterThanOrEqual(700);
-        expect(ratio('#FFFFFF', '#000000')).toBeGreaterThanOrEqual(7);
+        expect(ratio('#FFFFFF', ROUGE_CADRE)).toBeGreaterThanOrEqual(7);
+    });
+
+    it('le supplément fait 20 % de plus qu\'avant (22 → 26 px)', () => {
+        expect(parseInt(prop(rule(LINE, '.kds-line__supplement'), 'font-size'), 10)).toBeGreaterThanOrEqual(26);
+    });
+
+    it('la note est blanche sur le MÊME cadre rouge, et 20 % plus grande (24 → 29 px)', () => {
+        const body = rule(LINE, '.kds-line__instruction');
+        expect(prop(body, 'color').toUpperCase()).toBe('#FFFFFF');
+        expect(prop(body, 'background').toUpperCase()).toBe(ROUGE_CADRE);
+        expect(parseInt(prop(body, 'font-size'), 10)).toBeGreaterThanOrEqual(29);
+        for (const v of ['.kds-instruction--note', '.kds-instruction--exclusion', '.kds-instruction--allergen']) {
+            expect(prop(rule(LINE, v), 'color').toUpperCase(), v).toBe('#FFFFFF');
+        }
     });
 
     it('aucun jaune ne subsiste dans la ligne ni dans la fiche', () => {
@@ -105,7 +122,6 @@ describe('contraste ≥ 7:1 sur tous les états de la fiche', () => {
     const TEXTES = [
         '.kds-line__qty', '.kds-line__name', '.kds-line__symbolic-text', '.kds-line__hash',
         '.kds-line__group', '.kds-line__sep', '.kds-line__value', '.kds-line__menu-arrow',
-        '.kds-instruction--note', '.kds-instruction--exclusion', '.kds-instruction--allergen',
         '.kds-line__allergen-icon',
     ];
 
