@@ -271,6 +271,9 @@ class PosDeliveryOnBehalfTest extends TestCase
         $autre = User::factory()->create(['branch_id' => $this->branch->id, 'status' => Status::ACTIVE]);
         $autre->assignRole('Delivery Boy');
         $stop = $this->delivery();
+        // Deux livreurs actifs : personne n'est désigné d'office (règle du 2026-10-20). Prémisse : le premier est désigné.
+        $stop->forceFill(['delivery_boy_id' => $this->courier->id])->save();
+        Order::query()->withoutGlobalScopes()->whereKey($stop->order_id)->update(['delivery_boy_id' => $this->courier->id]);
 
         $this->pos('stops/deliver', ['stop_id' => $stop->id, 'delivery_boy_id' => $autre->id,
             'payments' => [['mode' => 'cash', 'amount' => 1.00]]])->assertStatus(422);
