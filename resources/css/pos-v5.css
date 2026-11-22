@@ -935,9 +935,17 @@
    Le correctif est celui que ce bloc demandait : la liste de suggestions est maintenant DANS LE FLUX (elle
    pousse le contenu au lieu de flotter, PosComponent.vue), donc plus aucune raison de rouvrir le débordement. */
 
+/* [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] « Je défile entre les produits, mais le haut (nom, à emporter / livraison)
+   doit rester FIXE. » Le plancher du corps était de 28vh (20vh sous 800 px) : sur un écran de caisse il coûtait 300 px au
+   ticket, et comme l'en-tête est la SEULE zone compressible, c'est lui qui défilait — nom du client et type de commande
+   compris — dès le premier article. Plancher ramené à ~deux lignes de vente : l'en-tête (resserré dans la même passe)
+   tient entier dans les tailles d'écran mesurées, seuls les produits défilent. L'en-tête garde son défilement de SECOURS
+   (écran très bas) : le pied, lui, ne cède toujours jamais. */
+/* `flex-basis: 0` : le corps ne RÉCLAME rien de sa longueur de liste, il prend le RESTE. Avec une base `auto`, six articles
+   réclamaient 659 px et flexbox rognait l'en-tête au prorata (mesuré : 386 px de contenu affichés dans 239 à 1920×1080). */
 .pos-v5-cart .pos-v5-cart__body {
-    flex: 1 1 auto;
-    min-height: 28vh;
+    flex: 1 1 0;
+    min-height: 132px;
 }
 
 /* [FIX-2 2026-08-25] UN PLANCHER PROTÈGE DES LIGNES DE VENTE. PANIER VIDE, IL N'EN PROTÈGE
@@ -981,25 +989,13 @@
    en-tête réellement obtenu 68 px — le plafond n'était pas ce qui protégeait le pied, c'est
    `flex: 0 0 auto` sur le pied qui le protège, et lui seul. Ce qui reste de ce bloc, le
    plancher du corps, est le VRAI gain du 2026-08-19 et n'est pas touché. */
-@media (max-height: 800px) {
-    .pos-v5-cart .pos-v5-cart__body {
-        min-height: 20vh;
-    }
-}
 
 /* [FINITION 2026-11-04] LES PLANCHERS CI-DESSUS SONT EN `vh`, DONC RÉDUITS DE 10 % PAR LE ZOOM 0.9 DE LA
    CAISSE (doctrine R-005 : toute hauteur en unités d'écran se divise par --caisse-zoom). Le « 20vh »
    protégé par la sentinelle C3 ne faisait que 18 % de l'écran : 138 px à 1366×768 pour 154 attendus, et
    le caissier ne voyait qu'UNE ligne de vente entière sur trois. Corrigé ici (lignes de vente présentes
    seulement : la règle `:has(.pos-v5-cart__empty)` du 25/08 reste maîtresse du panier vide). */
-body[data-caisse-zoom] .pos-v5-cart .pos-v5-cart__body:not(:has(.pos-v5-cart__empty)) {
-    min-height: calc(28vh / var(--caisse-zoom, 1));
-}
-@media (max-height: 800px) {
-    body[data-caisse-zoom] .pos-v5-cart .pos-v5-cart__body:not(:has(.pos-v5-cart__empty)) {
-        min-height: calc(20vh / var(--caisse-zoom, 1));
-    }
-}
+/* [CAISSE GÈRE TOUT 2026-11-22] Plancher en pixels (ci-dessus) : il n'a plus à compenser le zoom 0,9 de la caisse. */
 /* … et sur les écrans bas, une ligne de vente perd ses marges internes (89 → 71 px), sans changer de
    disposition ni de taille de boutons : nom, détail, prix et quantité restent lisibles et à la même place.
    Mesuré : 2 lignes entières au lieu d'1 à 1024×768, 1280×800 et 1366×768 ; pied du ticket intact. */

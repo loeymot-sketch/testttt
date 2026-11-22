@@ -53,6 +53,8 @@ return [
         // [LIVRAISON 2026-10-20] Les trois gestes du livreur (départ, arrivée + photo, remise) : la remise
         // déclenche l'encaissement à la porte et la séquence fiscale ; un double appui réseau ne doit jamais
         // les rejouer. L'écran /livreur envoie déjà la clé sur chaque écriture.
+        'api/admin/pos-delivery/stops/depart',
+        'api/admin/pos-delivery/stops/deliver',
         'api/frontend/delivery-run/depart',
         'api/frontend/delivery-run/stops/*/arrive',
         'api/frontend/delivery-run/stops/*/deliver',

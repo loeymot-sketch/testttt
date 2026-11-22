@@ -117,8 +117,12 @@ describe('POS delivery feature flag (order_setup_delivery)', () => {
     });
 
     it('le gabarit expose le bouton suspendre / remettre et le bouton Tournées', () => {
+        // [CAISSE GÈRE TOUT 2026-11-22] Les deux boutons ont quitté le ticket pour le panneau Livraisons de l'accueil, que la
+        // caisse monte avec l'état serveur et l'interrupteur à deux temps.
         const src = readFileSync(resolve(process.cwd(), 'resources/js/components/admin/pos/PosComponent.vue'), 'utf8');
-        expect(src).toContain('data-testid="pos-delivery-toggle"');
-        expect(src).toContain('data-testid="pos-delivery-board-open"');
+        const panneau = readFileSync(resolve(process.cwd(), 'resources/js/components/admin/pos/PosLivraisonsPanel.vue'), 'utf8');
+        expect(panneau).toContain('data-testid="pos-delivery-toggle"');
+        expect(panneau).toContain('data-testid="pos-delivery-board-open"');
+        expect(src).toMatch(/<PosLivraisonsPanel[\s\S]*?:delivery-enabled="deliveryEnabled"[\s\S]*?@toggle-delivery="onToggleDelivery"[\s\S]*?@open-board="showDeliveryBoard = true"/);
     });
 });

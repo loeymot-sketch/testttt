@@ -254,6 +254,13 @@ class PosDeliveryController extends Controller
                 'delivered_at' => $s->delivered_at?->toDateTimeString(), 'has_photo' => (bool) $s->proof_photo_path,
                 // [AUDIT ABUSIF tour 3 · ECR-R3-004] Commande annulée en route : l'écran ne l'annonce plus « Espèces 9,60 € ».
                 'cancelled' => $annulee($s),
+                // [CAISSE GÈRE TOUT 2026-11-22] Le panneau Livraisons de la caisse : où en est la commande (cuisine / prête / en
+                // route), qui la livre, combien elle vaut, et son numéro d'appel.
+                'order_status' => $s->order ? (int) $s->order->status : null,
+                'delivery_boy_id' => $s->delivery_boy_id ? (int) $s->delivery_boy_id : null,
+                'courier' => $s->delivery_boy_id ? ($couriers[$s->delivery_boy_id]->name ?? null) : null,
+                'total' => $s->order ? round((float) $s->order->total, 2) : null,
+                'queue_number' => $s->order?->queue_number,
                 ...$this->uberView($s),
             ])->values()->all(),
         ])->values()->all();
@@ -346,6 +353,208 @@ class PosDeliveryController extends Controller
         $r = $this->uber->release($this->stopOf($request), (int) $request->user()?->id);
 
         return response()->json(['status' => $r['ok']] + $r, $r['ok'] ? 200 : 422);
+    }
+
+    /**
+     * [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] « Le livreur est parti avec » — confirmé À LA CAISSE.
+     *
+     * « Le livreur ne se connecte pas sur son interface » : sans ce bouton, une livraison partie restait « prête » à la caisse
+     * et en cuisine, sans fin (une est restée environ dix heures). La caisse désigne le livreur s'il le faut, puis fait partir
+     * l'arrêt PAR LA VOIE DU LIVREUR (`DeliveryStopActions::depart` → `deliveryBoyOrderChangeStatus`) : mêmes contrôles, même
+     * journal ; une trace `delivery.pos_on_behalf` dit en plus QUI, à la caisse, l'a fait pour quel livreur.
+     */
+    public function stopDepart(Request $request, \App\Services\Delivery\DeliveryStopActions $actions): JsonResponse
+    {
+        $data = Validator::make($request->all(), [
+            'stop_id'         => ['required', 'integer'],
+            'delivery_boy_id' => ['nullable', 'integer'],
+        ])->validate();
+
+        return $this->underStopLock((int) $data['stop_id'], function () use ($data, $request, $actions) {
+            [$stop, $order] = $this->openStop((int) $data['stop_id']);
+            abort_if($stop->left_at !== null || (int) $order->status === \App\Enums\OrderStatus::OUT_FOR_DELIVERY, 409, 'Cette livraison est déjà partie.');
+            $this->assertReadyToLeave($order);
+            $this->assertDepartureWindow($stop);
+            $driver = $this->driverFor($stop, $order, $data['delivery_boy_id'] ?? null);
+            $previous = $this->assign($stop, $order, $driver);
+
+            $this->asDriver($driver, fn () => $actions->depart($stop, $order->fresh()));
+            $this->auditOnBehalf($request, 'depart', $stop->fresh(), $driver, null, $previous);
+
+            return response()->json(['status' => true, 'stop_id' => (int) $stop->id, 'driver' => $driver->name]);
+        });
+    }
+
+    /**
+     * [CAISSE GÈRE TOUT 2026-11-22] « Livrée » confirmé À LA CAISSE, encaissement compris, pour le livreur désigné.
+     *
+     * L'argent encaissé à la porte reste attribué AU LIVREUR (escrow, « Ma caisse ») : c'est lui qui l'a en poche jusqu'à son
+     * retour — la planche « Tournées » affiche toujours « à récupérer auprès du livreur ». Une livraison pas encore partie part
+     * d'abord (la cuisine doit l'avoir marquée prête). `payments` : moyens choisis à la porte, sinon le mode du client.
+     */
+    public function stopDeliver(Request $request, \App\Services\Delivery\DeliveryStopActions $actions): JsonResponse
+    {
+        $data = Validator::make($request->all(), [
+            'stop_id'         => ['required', 'integer'],
+            'delivery_boy_id' => ['nullable', 'integer'],
+            'payments'        => ['nullable', 'array', 'max:3'],
+        ])->validate();
+        $payments = $data['payments'] ?? null;
+
+        return $this->underStopLock((int) $data['stop_id'], function () use ($data, $request, $actions, $payments) {
+            [$stop, $order] = $this->openStop((int) $data['stop_id']);
+            // [revue adverse 2026-11-22 · P1] Déjà EN ROUTE par une autre voie (ancienne app livreur, changement de statut admin)
+            // sans heure de départ sur l'arrêt : on ne la refait pas partir (elle n'est plus « prête ») — on note le départ et on remet.
+            $enRoute = (int) $order->status === \App\Enums\OrderStatus::OUT_FOR_DELIVERY;
+            $doitPartir = $stop->left_at === null && ! $enRoute;
+            if ($doitPartir) {
+                $this->assertReadyToLeave($order);
+                $this->assertDepartureWindow($stop);
+            }
+            $driver = $this->driverFor($stop, $order, $data['delivery_boy_id'] ?? null);
+            // Moyens contrôlés AVANT toute écriture : une saisie fausse ne fait ni partir ni réattribuer la commande.
+            $tranches = null;
+            if ($payments !== null) {
+                $due = (int) $this->waves->collectionFor($order)['amount_due_cents'];
+                abort_if($due <= 0, 422, 'Cette commande est déjà payée : il n\'y a rien à encaisser.');
+                $tranches = \App\Services\Delivery\DoorPaymentSplit::normalize($payments, $due);
+            }
+            $previous = $this->assign($stop, $order, $driver);
+
+            $stop = $this->asDriver($driver, function () use ($stop, $order, $actions, $payments, $doitPartir) {
+                if ($doitPartir) {
+                    $actions->depart($stop, $order->fresh());
+                } elseif ($stop->left_at === null) {
+                    $stop->forceFill(['left_at' => now()])->save();
+                }
+
+                return $actions->deliver($stop->fresh(), $payments);
+            });
+            $this->auditOnBehalf($request, 'deliver', $stop, $driver, $tranches, $previous);
+
+            return response()->json(['status' => true, 'stop_id' => (int) $stop->id, 'driver' => $driver->name,
+                'collect_method' => $stop->collect_method, 'collected' => round(((int) $stop->amount_collected_cents) / 100, 2)]);
+        });
+    }
+
+    /** Un seul appui à la fois par arrêt (double tape, deux caisses) : l'autre reçoit 409, jamais un double encaissement. */
+    private function underStopLock(int $stopId, callable $fn): JsonResponse
+    {
+        $lock = \Illuminate\Support\Facades\Cache::lock('pos-delivery:stop:' . $stopId, 30);
+        if (! $lock->get()) {
+            return response()->json(['status' => false, 'message' => 'Validation déjà en cours sur cette livraison : réessayez dans un instant.'], 409);
+        }
+        try {
+            return $fn();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** @return array{0: DeliveryStop, 1: \App\Models\Order} Arrêt de MA branche (scope), non remis, pas chez Uber, commande vivante. */
+    private function openStop(int $stopId): array
+    {
+        $stop = DeliveryStop::query()->findOrFail($stopId);
+        abort_if($stop->delivered_at !== null, 409, 'Cette livraison est déjà remise.');
+        abort_if($this->uber->activeCourse((int) $stop->order_id) !== null, 409,
+            'Cette livraison est confiée à Uber : elle se termine quand le coursier Uber la remet.');
+        $order = \App\Models\Order::query()->withoutGlobalScope(BranchScope::class)->findOrFail($stop->order_id);
+        abort_if((int) $order->branch_id !== (int) $stop->branch_id, 404);
+        abort_if(\App\Services\Delivery\DeliveryStopActions::isCancelled($order), 422, 'Commande annulée : elle ne part pas et ne s\'encaisse pas.');
+
+        return [$stop, $order];
+    }
+
+    private function assertReadyToLeave(\App\Models\Order $order): void
+    {
+        abort_if((int) $order->status !== \App\Enums\OrderStatus::PREPARED, 409,
+            'La cuisine n\'a pas encore marqué cette commande prête : appuyez d\'abord sur « Prête ».');
+    }
+
+    /**
+     * Le livreur qui part : celui choisi à la caisse (désigné ici, sur l'arrêt ET la commande), sinon celui déjà désigné.
+     * Jamais deviné : sans livreur, la caisse doit le choisir.
+     */
+    private function driverFor(DeliveryStop $stop, \App\Models\Order $order, ?int $chosenId): User
+    {
+        $id = $chosenId ?: ($stop->delivery_boy_id ?: $order->delivery_boy_id);
+        abort_if(! $id, 422, 'Choisissez le livreur qui part avec la commande.');
+        $driver = User::query()->withoutGlobalScope(BranchScope::class)->role('Delivery Boy', 'sanctum')
+            ->where('status', \App\Enums\Status::ACTIVE)->whereKey($id)->first();
+        abort_if($driver === null, 422, 'Ce compte n\'est pas un livreur actif.');
+        abort_if((int) $driver->branch_id > 0 && (int) $driver->branch_id !== (int) $order->branch_id, 422, 'Ce livreur n\'est pas de ce restaurant.');
+
+        return $driver;
+    }
+
+    /**
+     * Désigne le livreur sur l'arrêt ET la commande — APRÈS tous les contrôles (revue adverse P2-3 : une requête refusée ne
+     * réattribue plus rien). Rend l'attribution d'avant (null si inchangée), que la trace d'audit garde.
+     *
+     * @return array{stop: ?int, order: ?int}|null
+     */
+    private function assign(DeliveryStop $stop, \App\Models\Order $order, User $driver): ?array
+    {
+        if ((int) $stop->delivery_boy_id === (int) $driver->id && (int) $order->delivery_boy_id === (int) $driver->id) {
+            return null;
+        }
+        $previous = ['stop' => $stop->delivery_boy_id ? (int) $stop->delivery_boy_id : null, 'order' => $order->delivery_boy_id ? (int) $order->delivery_boy_id : null];
+        $stop->forceFill(['delivery_boy_id' => $driver->id])->save();
+        $order->forceFill(['delivery_boy_id' => $driver->id])->saveQuietly();
+
+        return $previous;
+    }
+
+    /** [revue adverse P2-1] Même fenêtre que l'écran du livreur (M4-004) : partir trop tôt FERME la tournée à toute nouvelle commande. */
+    private function assertDepartureWindow(DeliveryStop $stop): void
+    {
+        $opensAt = $this->waves->departureOpensAt(Carbon::parse($stop->wave_at));
+        if (Carbon::now()->lt($opensAt)) {
+            abort(422, $opensAt->isSameDay(Carbon::now())
+                ? 'Départ possible à partir de ' . $opensAt->format('H:i') . '.'
+                : 'Départ possible le ' . $opensAt->format('d/m') . ' à partir de ' . $opensAt->format('H:i') . '.');
+        }
+    }
+
+    /**
+     * Exécute la voie OFFICIELLE du livreur sous son identité : `deliveryBoyOrderChangeStatus` vérifie que la commande lui est
+     * attribuée et range l'encaissement à son nom (c'est lui qui a l'argent). L'identité de la caisse est rendue quoi qu'il
+     * arrive, et la trace `delivery.pos_on_behalf` garde QUI l'a fait réellement.
+     */
+    private function asDriver(User $driver, callable $fn): mixed
+    {
+        $guard = \Illuminate\Support\Facades\Auth::guard();
+        $cashier = $guard->user();
+        $guard->setUser($driver);
+        try {
+            return $fn();
+        } finally {
+            if ($cashier !== null) {
+                $guard->setUser($cashier);
+            }
+        }
+    }
+
+    /** @param list<array{mode: string, cents: int}>|null $tranches moyens VÉRIFIÉS (jamais la saisie brute : revue adverse P2-2) */
+    private function auditOnBehalf(Request $request, string $step, DeliveryStop $stop, User $driver, ?array $tranches, ?array $previous): void
+    {
+        try {
+            app(AuditLogService::class)->write([
+                'branch_id'   => (int) $stop->branch_id,
+                'user_id'     => (int) $request->user()?->id,
+                'action'      => 'delivery.pos_on_behalf',
+                'resource'    => 'order',
+                'resource_id' => (int) $stop->order_id,
+                'payload'     => ['step' => $step, 'stop_id' => (int) $stop->id, 'driver_id' => (int) $driver->id,
+                    'collect_method' => $stop->collect_method, 'collected_cents' => (int) $stop->amount_collected_cents,
+                    'tranches' => $tranches, 'reassigned_from' => $previous],
+                'ip'          => (string) ($request->ip() ?? ''),
+                'user_agent'  => substr((string) $request->userAgent(), 0, 512),
+            ]);
+        } catch (\Throwable $e) {
+            // L'action a eu lieu (la voie officielle a écrit son propre journal) : une trace manquante est signalée, jamais avalée.
+            Log::error('delivery.pos_on_behalf.audit_failed', ['error' => $e->getMessage(), 'stop_id' => $stop->id]);
+        }
     }
 
     private function presentCustomer(int $userId): array

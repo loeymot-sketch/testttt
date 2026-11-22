@@ -2105,6 +2105,9 @@ Route::prefix('admin')->name('admin.')->middleware(['installed', 'apiKey', 'auth
         Route::post('/address', [\App\Http\Controllers\Admin\PosDeliveryController::class, 'address'])->middleware('throttle:pos-delivery-address');
         Route::get('/board', [\App\Http\Controllers\Admin\PosDeliveryController::class, 'board']);
         Route::post('/waves/assign', [\App\Http\Controllers\Admin\PosDeliveryController::class, 'assignCourier']);
+        // [CAISSE GÈRE TOUT 2026-11-22] La caisse confirme le départ et la remise POUR le livreur (qui n'ouvre pas son écran).
+        Route::post('/stops/depart', [\App\Http\Controllers\Admin\PosDeliveryController::class, 'stopDepart'])->middleware('idempotency');
+        Route::post('/stops/deliver', [\App\Http\Controllers\Admin\PosDeliveryController::class, 'stopDeliver'])->middleware('idempotency');
         // [UBER-DIRECT 2026-10-22] Bascule d'un arrêt entre nos livreurs et un coursier Uber : devis (gratuit) → confirmation → retour.
         Route::post('/uber/quote', [\App\Http\Controllers\Admin\PosDeliveryController::class, 'uberQuote'])->middleware('throttle:pos-delivery-uber-quote');
         Route::post('/uber/dispatch', [\App\Http\Controllers\Admin\PosDeliveryController::class, 'uberDispatch'])->middleware('throttle:pos-delivery-uber-act');

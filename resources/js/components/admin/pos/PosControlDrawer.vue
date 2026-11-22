@@ -218,8 +218,37 @@
                                 :class="{ 'pos-ctrl-carte__montant--du': aEncaisser(commande) }"
                                 :data-testid="`pos-control-amount-${commande.id}`"
                             >{{ formatPrice(montant(commande)) }}</span>
+                            <!-- [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] « je l'ai sortie moi-même, ils ont oublié de la mettre
+                                 prête » : la caisse marque PRÊTE (même route que l'écran cuisine) et, si l'argent est déjà
+                                 là, REMET au client. Une commande encore à encaisser propose « Encaisser » — jamais une remise
+                                 qui ferait sortir un repas impayé. Une livraison se remet depuis le panneau Livraisons. -->
+                            <template v-if="ongletActif === 'cuisine'">
+                                <button
+                                    type="button"
+                                    class="pos-ctrl-cta pos-ctrl-cta--prete"
+                                    :disabled="commande._readying"
+                                    :data-testid="`pos-control-ready-${commande.id}`"
+                                    @click="$emit('prete', commande)"
+                                >{{ commande._readying ? '…' : '✅ Prête' }}</button>
+                                <button
+                                    v-if="aEncaisser(commande)"
+                                    type="button"
+                                    class="pos-ctrl-cta pos-ctrl-cta--encaisser"
+                                    :disabled="commande._collecting"
+                                    :data-testid="`pos-control-collect-${commande.id}`"
+                                    @click="$emit('encaisser', commande)"
+                                >{{ commande._collecting ? '…' : $t('label.pos_shortcut_cash_cta') }}</button>
+                                <button
+                                    v-else-if="!estLivraison(commande)"
+                                    type="button"
+                                    class="pos-ctrl-cta pos-ctrl-cta--livrer"
+                                    :disabled="commande._delivering"
+                                    :data-testid="`pos-control-deliver-${commande.id}`"
+                                    @click="$emit('livrer', commande)"
+                                >{{ commande._delivering ? '…' : $t('label.pos_shortcut_delivered_cta') }}</button>
+                            </template>
                             <button
-                                v-if="ongletActif === 'encaisser'"
+                                v-else-if="ongletActif === 'encaisser'"
                                 type="button"
                                 class="pos-ctrl-cta pos-ctrl-cta--encaisser"
                                 :disabled="commande._collecting"
@@ -318,6 +347,14 @@
                     data-testid="pos-control-refresh"
                     @click="$emit('rafraichir')"
                 >{{ $t('pos.controle.actualiser') }}</button>
+                <!-- [CAISSE GÈRE TOUT 2026-11-22] L'écran de la cuisine, tel que les cuisiniers le voient, dans un onglet à côté. -->
+                <button
+                    v-if="ongletActif === 'cuisine'"
+                    type="button"
+                    class="pos-ctrl__page-complete"
+                    data-testid="pos-control-open-kds"
+                    @click="$emit('ouvrir-cuisine')"
+                >🍳 Écran cuisine complet →</button>
                 <button
                     type="button"
                     class="pos-ctrl__page-complete"
@@ -401,6 +438,7 @@ import {
 } from '../../../support/compositionCommande';
 import { rangCuisine } from '../../../support/fileCuisine';
 import { filesDeControle, estTerminale } from '../../../support/filesControle';
+import orderTypeEnum from '../../../enums/modules/orderTypeEnum';
 
 
 // Seuils d'âge : l'âge est MESURÉ, jamais prédit. Mêmes paliers que les KDS contemporains.
@@ -447,7 +485,7 @@ export default {
         /** Onglet à ouvrir (« encaisser » par défaut — la seule file où l'inaction coûte). */
         initialTab: { type: String, default: 'encaisser' },
     },
-    emits: ['close', 'encaisser', 'livrer', 'annuler', 'rafraichir', 'ouvrir-suivi', 'ouvrir-encaissement'],
+    emits: ['close', 'encaisser', 'livrer', 'prete', 'annuler', 'rafraichir', 'ouvrir-suivi', 'ouvrir-encaissement', 'ouvrir-cuisine'],
     data() {
         return {
             ongletActif: this.initialTab,
@@ -541,7 +579,8 @@ export default {
          * riche ; dénombrer une file demande des lignes compactes.
          */
         densiteOnglet() {
-            return (this.ongletActif === 'encaisser' || this.ongletActif === 'pretes')
+            // [CAISSE GÈRE TOUT 2026-11-22] La cuisine passe en cartes : on y AGIT désormais (Prête / Remise), il faut savoir laquelle.
+            return (this.ongletActif === 'encaisser' || this.ongletActif === 'pretes' || this.ongletActif === 'cuisine')
                 ? 'riche'
                 : 'compacte';
         },
@@ -638,6 +677,10 @@ export default {
         },
         aEncaisser(commande) {
             return commande?.is_cash_pending === true && !estTerminale(commande);
+        },
+        /** Une livraison se remet par le panneau Livraisons (départ + encaissement à la porte), jamais par « Livré » ici. */
+        estLivraison(commande) {
+            return parseInt(commande?.order_type, 10) === orderTypeEnum.DELIVERY;
         },
         /** Résumé d'une ligne compacte : « Galette Cayenne + 1 ». */
         resumeLigne(commande) {
@@ -975,6 +1018,8 @@ export default {
 }
 .pos-ctrl-cta--encaisser { background: var(--pos-v5-brand-red, #F4501E); box-shadow: var(--pos-v5-shadow-cta, none); }
 .pos-ctrl-cta--livrer { background: var(--pos-v5-success, #1B8A3A); }
+/* [CAISSE GÈRE TOUT 2026-11-22] « Prête » : action CUISINE, contour vert — distincte de la remise (plein vert) à côté. */
+.pos-ctrl-cta--prete { background: #fff; color: var(--pos-v5-success, #1B8A3A); border: 2px solid var(--pos-v5-success, #1B8A3A); }
 .pos-ctrl-cta:disabled { opacity: 0.55; cursor: default; }
 
 .pos-ctrl__anciennes {
@@ -1024,13 +1069,14 @@ export default {
 .pos-ctrl__pied {
     flex: 0 0 auto;
     display: flex;
+    flex-wrap: wrap; /* [CAISSE GÈRE TOUT 2026-11-22] deux liens sur l'onglet cuisine : ils passent à la ligne, jamais hors du tiroir */
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
     border-top: 1px solid var(--pos-v5-border, #EEE6D9);
     background: var(--pos-v5-bg-subtle, #F7F3EC);
 }
-.pos-ctrl__fraicheur { flex: 1 1 auto; margin: 0; font-size: 11px; color: var(--pos-v5-ink-muted, #8A8278); }
+.pos-ctrl__fraicheur { flex: 1 1 120px; margin: 0; font-size: 11px; color: var(--pos-v5-ink-muted, #8A8278); }
 .pos-ctrl__fraicheur--tiede { color: var(--pos-v5-warning, #B8730B); }
 .pos-ctrl__fraicheur--figee { color: var(--pos-v5-danger, #C21E2F); font-weight: 700; }
 .pos-ctrl__actualiser,

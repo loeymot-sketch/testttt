@@ -296,6 +296,24 @@
                             </PosV5Button>
                         </span>
                         <!--
+                          [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] « Accéder aux écrans de la cuisine depuis la caisse : voir ce
+                          qu'il y a ; une commande que j'ai sortie moi-même, ils ont oublié de la mettre prête — la valider. »
+                          Ouvre le tiroir sur l'onglet Cuisine (Prête / Remise sur chaque commande, et « Écran cuisine complet »).
+                          Le nombre = commandes en cuisine, même prédicat que le ticket en cours (`filesControle`).
+                        -->
+                        <PosV5Button
+                            variant="ghost"
+                            size="md"
+                            data-testid="pos-kitchen-open"
+                            :badge="filesControle.cuisine.length || null"
+                            title="Cuisine : voir les commandes en préparation, les marquer prêtes ou remises"
+                            aria-label="Cuisine : voir les commandes en préparation"
+                            @click="ouvrirTiroirControle('cuisine')"
+                        >
+                            <template #icon>🍳</template>
+                            <span class="hidden lg:inline">Cuisine</span>
+                        </PosV5Button>
+                        <!--
                           [T-D STOCK-IA 2026-08-16 · GOAL owner] "sur la caisse voir le nombre
                           de stock faible... pour préparer la liste à acheter demain" — même
                           tick de polling que le tracker ci-dessus (loadLowStockCount), même
@@ -559,25 +577,27 @@
           data-testid="pos-shortcuts"
         >
           <!-- Prêt à livrer (PREPARED kiosk / takeaway orders) -->
+          <!-- [CAISSE GÈRE TOUT 2026-11-22] Nos LIVRAISONS n'y figurent plus : elles ont leur panneau (départ avec le livreur,
+               remise, encaissement à la porte). Une seule place à l'écran par commande. -->
           <section
             class="pos-shortcuts__panel pos-shortcuts__panel--ready"
-            :class="{ 'pos-shortcuts__panel--empty': readyOrders.length === 0 }"
+            :class="{ 'pos-shortcuts__panel--empty': readyOrdersComptoir.length === 0 }"
             data-testid="pos-shortcuts-ready"
-            :aria-label="$t('label.pos_shortcut_ready_title', { count: readyOrders.length })"
+            :aria-label="$t('label.pos_shortcut_ready_title', { count: readyOrdersComptoir.length })"
           >
             <header class="pos-shortcuts__head">
               <h2 class="pos-shortcuts__title">
                 <span aria-hidden="true">🛎️</span>
-                {{ $t('label.pos_shortcut_ready_title', { count: readyOrders.length }) }}
+                {{ $t('label.pos_shortcut_ready_title', { count: readyOrdersComptoir.length }) }}
               </h2>
             </header>
             <ul
-              v-if="readyOrders.length > 0"
+              v-if="readyOrdersComptoir.length > 0"
               class="pos-shortcuts__list"
               role="list"
             >
               <li
-                v-for="o in readyOrders.slice(0, 4)"
+                v-for="o in readyOrdersComptoir.slice(0, 4)"
                 :key="o.id"
                 class="pos-shortcuts__item"
                 :data-testid="`pos-shortcut-ready-${o.id}`"
@@ -592,8 +612,8 @@
                   v-if="livraisonNonEncaissee(o)"
                   class="pos-shortcuts__date-badge"
                   :data-testid="`pos-shortcut-door-${o.id}`"
-                  title="Livraison à encaisser à la porte : la remise se fait depuis l'écran du livreur."
-                >Livreur · à encaisser</span>
+                  title="Livraison à encaisser à la porte : utilisez le panneau Livraisons (« Parti avec… », puis « Livrée »)."
+                >Livraison · à encaisser</span>
                 <button
                   v-else
                   type="button"
@@ -617,13 +637,13 @@
             <!-- [GOAL CAISSE CONTRÔLE 2026-09-02] Ouvre le tiroir sur l'onglet « Prêtes »
                  au lieu de quitter la caisse. Même testid, même libellé. -->
             <button
-              v-if="readyOrders.length > 4"
+              v-if="readyOrdersComptoir.length > 4"
               type="button"
               class="pos-shortcuts__more"
               data-testid="pos-shortcut-ready-more"
               @click="ouvrirTiroirControle('pretes')"
             >
-              {{ $t('label.pos_shortcut_view_more', { count: readyOrders.length - 4 }) }}
+              {{ $t('label.pos_shortcut_view_more', { count: readyOrdersComptoir.length - 4 }) }}
             </button>
             <!-- [Q10] Last-refresh timestamp — visible health signal. -->
             <p
@@ -636,26 +656,31 @@
             </p>
           </section>
 
-          <!-- À encaisser borne (cash-pending kiosk orders) -->
+          <!-- À encaisser — [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] COUPÉ EN DEUX : « les commandes à encaisser de la
+               borne séparément, et les autres commandes par téléphone ». Même file serveur (counter-collect), même ligne,
+               mêmes boutons ; seul le rangement change (`support/filesCaisse.js`, même règle « borne » que le serveur).
+               Un employé qui remplace le caissier voit d'un coup d'œil « le client de la borne qui attend au comptoir ». -->
           <section
+            v-for="g in groupesAEncaisser"
+            :key="g.id"
             class="pos-shortcuts__panel pos-shortcuts__panel--cash"
-            :class="{ 'pos-shortcuts__panel--empty': kioskCashOrders.length === 0 }"
-            data-testid="pos-shortcuts-cash"
-            :aria-label="$t('label.pos_shortcut_cash_title', { count: kioskCashOrders.length })"
+            :class="{ 'pos-shortcuts__panel--empty': g.liste.length === 0 }"
+            :data-testid="g.testid"
+            :aria-label="`${g.titre} (${g.liste.length})`"
           >
             <header class="pos-shortcuts__head">
               <h2 class="pos-shortcuts__title">
-                <span aria-hidden="true">💰</span>
-                {{ $t('label.pos_shortcut_cash_title', { count: kioskCashOrders.length }) }}
+                <span aria-hidden="true">{{ g.icone }}</span>
+                {{ g.titre }} ({{ g.liste.length }})
               </h2>
             </header>
             <ul
-              v-if="kioskCashOrders.length > 0"
+              v-if="g.liste.length > 0"
               class="pos-shortcuts__list"
               role="list"
             >
               <li
-                v-for="o in kioskCashOrders.slice(0, 4)"
+                v-for="o in g.liste.slice(0, 4)"
                 :key="o.id"
                 class="pos-shortcuts__item"
                 :data-testid="`pos-shortcut-cash-${o.id}`"
@@ -737,29 +762,42 @@
             <p
               v-else
               class="pos-shortcuts__empty"
-              data-testid="pos-shortcuts-cash-empty"
+              :data-testid="`${g.testid}-empty`"
             >
-              {{ $t('label.pos_shortcut_cash_empty') }}
+              {{ g.vide }}
             </p>
             <button
-              v-if="kioskCashOrders.length > 4"
+              v-if="g.liste.length > 4"
               type="button"
               class="pos-shortcuts__more"
-              data-testid="pos-shortcut-cash-more"
+              :data-testid="g.id === 'borne' ? 'pos-shortcut-cash-more' : 'pos-shortcut-phone-more'"
               @click="ouvrirTiroirControle('encaisser')"
             >
-              {{ $t('label.pos_shortcut_view_more', { count: kioskCashOrders.length - 4 }) }}
+              {{ $t('label.pos_shortcut_view_more', { count: g.liste.length - 4 }) }}
             </button>
             <!-- [Q10] Last-refresh timestamp — visible health signal. -->
             <p
               v-if="cashLastRefreshLabel"
               class="pos-shortcuts__refresh"
-              data-testid="pos-shortcuts-cash-refresh"
+              :data-testid="`${g.testid}-refresh`"
               aria-live="off"
             >
               {{ cashLastRefreshLabel }}
             </p>
           </section>
+          <!-- [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] Livraisons : en cuisine → prêtes à partir → en route, avec
+               « Prête », « Parti avec … » et « Livrée » (encaissement compris). Le réglage « Livraison active » et
+               « Tournées » y vivent désormais (ils encombraient le ticket en cours). -->
+          <PosLivraisonsPanel
+            :delivery-enabled="deliveryEnabled"
+            :toggle-armed="deliveryToggleArmed"
+            :toggle-busy="deliveryToggleBusy"
+            :refresh-key="livraisonsRefreshKey"
+            @toggle-delivery="onToggleDelivery"
+            @open-board="showDeliveryBoard = true"
+            @suivies="(ids) => { livraisonsSuivies = ids; }"
+            @changed="onLivraisonChanged"
+          />
           <!-- [WEB-CAISSE-SYNC 2026-07-13] Panneau « Commandes web à traiter » — rend les
                commandes du site visibles en temps réel sur l'écran caisse (le paiement en ligne
                est OFF → elles arrivent PENDING et n'entrent pas dans la file borne « à encaisser »).
@@ -1148,203 +1186,57 @@
 
         <!-- Cart header -->
         <header class="pos-v5-cart__head pos-v4-cart-head flex-shrink-0">
-            <div class="pos-v5-cart__head-titles">
-                <p class="pos-v5-cart__eyebrow">Ticket caisse</p>
-                <h2 class="pos-v5-cart__title">Commande en cours</h2>
-            </div>
             <!--
-              [GOAL CAISSE CONTRÔLE 2026-09-02] « Il y a combien d'attente ? », posée par le client
-              AU MOMENT où on prend sa commande. La ligne est donc ici, sur le ticket, là où le
-              regard du caissier est déjà posé — et elle est rendue même à panier vide, parce que
-              c'est à panier vide qu'on prend une commande.
-
-              TROIS FAITS MESURÉS, ZÉRO PRÉVISION. Une « attente ≈ 14 min » calculée sur l'âge de
-              la plus ancienne serait un mensonge commercial : c'est le temps déjà écoulé pour
-              QUELQU'UN D'AUTRE, et la commande de 14 min sort peut-être dans trente secondes. Ce
-              dépôt n'a aucun modèle de débit cuisine — la seule sonde temporelle existante mesure
-              du retard CONSTATÉ. Le caissier compose lui-même la phrase orale : il connaît son
-              coup de feu, l'application ne le connaît pas.
+              [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] « Quand il y a des produits, je défile entre eux, mais la partie du haut —
+              le nom, le prénom, à emporter ou livraison — doit rester FIXE : tout s'affiche, tout reste. »
+              Mesuré avant : en-tête de 494 px de contenu, rétréci à 446 et DÉFILANT dès qu'un article entrait (1366×768 comme
+              1920×1080) : le nom du client et le type de commande sortaient de l'écran pendant la saisie. L'en-tête est
+              resserré (titre + cuisine sur une ligne, réglages livraison partis au panneau Livraisons, « Programmer » sur une
+              ligne) et le compte d'articles + « annuler la dernière ligne » descendent sur la liste, épinglés en haut de ce
+              qui défile. Seuls les PRODUITS défilent.
             -->
-            <button
-                type="button"
-                class="pos-v5-cart__cuisine"
-                :class="{ 'pos-v5-cart__cuisine--libre': attenteCuisineTicket.total === 0 }"
-                data-testid="pos-cart-kitchen-depth"
-                :title="$t('pos.controle.bouton_hint')"
-                @click="ouvrirTiroirControle('cuisine')"
-            >
-                <span aria-hidden="true">🍳</span>
-                <span v-if="attenteCuisineTicket.total === 0">{{ $t('pos.controle.cuisine_libre') }}</span>
-                <span v-else class="pos-v5-tabular">{{ phraseAttenteCuisine }}</span>
-            </button>
-            <div class="pos-v5-stack-3 mt-3">
+            <div class="pos-v5-cart__head-row">
+                <div class="pos-v5-cart__head-titles">
+                    <p class="pos-v5-cart__eyebrow">Ticket caisse</p>
+                    <h2 class="pos-v5-cart__title">Commande en cours</h2>
+                </div>
                 <!--
-                  [FINITION 2026-11-04] Sur un écran bas, le ticket montre 2 lignes entières : avec « 4 Articles »,
-                  deux lignes étaient cachées SANS AUCUN signe (mesuré à 1024×768 : le bas du corps tombait pile
-                  entre deux lignes). « ↓ N lignes en dessous » se lit à côté du compte d'articles, là où l'œil
-                  cherche déjà « combien » ; placée sur le corps, elle masquait une corbeille. Disparaît dès
-                  que tout est à l'écran (mesure : mesurerLignesCachees).
+                  [GOAL CAISSE CONTRÔLE 2026-09-02] « Il y a combien d'attente ? », posée par le client
+                  AU MOMENT où on prend sa commande. La ligne est donc ici, sur le ticket, là où le
+                  regard du caissier est déjà posé — et elle est rendue même à panier vide, parce que
+                  c'est à panier vide qu'on prend une commande.
+
+                  TROIS FAITS MESURÉS, ZÉRO PRÉVISION. Une « attente ≈ 14 min » calculée sur l'âge de
+                  la plus ancienne serait un mensonge commercial : c'est le temps déjà écoulé pour
+                  QUELQU'UN D'AUTRE, et la commande de 14 min sort peut-être dans trente secondes. Ce
+                  dépôt n'a aucun modèle de débit cuisine — la seule sonde temporelle existante mesure
+                  du retard CONSTATÉ. Le caissier compose lui-même la phrase orale : il connaît son
+                  coup de feu, l'application ne le connaît pas.
                 -->
-                <div v-if="totalItems() > 0" class="pos-v5-cart__compte">
-                    <PosV5Pill
-                        variant="brand"
-                        size="md"
-                    >
-                        {{ totalItems() }} {{ totalItems() > 1 ? $t('label.items') : $t('label.item') }}
-                    </PosV5Pill>
-                    <span
-                        v-if="lignesCacheesBas > 0"
-                        class="pos-v5-cart__plus-bas"
-                        data-testid="pos-cart-hidden-below"
-                        role="status"
-                    >↓ {{ lignesCacheesBas }} {{ lignesCacheesBas > 1 ? 'lignes' : 'ligne' }} en dessous</span>
-                </div>
-
-                <!-- Customer selector + add CTA -->
-                <div class="flex items-center w-full gap-2">
-                    <div class="db-field flex-grow">
-                        <vue-select
-                            class="db-field-control text-sm rounded-lg appearance-none text-heading border-[#D9DBE9]"
-                            id="customer" v-model="checkoutProps.form.customer_id" :options="customers"
-                            @update:modelValue="changingUser" label-by="name" value-by="id" :closeOnSelect="true"
-                            :searchable="true" :clearOnClose="true" :placeholder="$t('label.select_customer')"
-                            :search-placeholder="$t('label.search_customer')" />
-                    </div>
-                    <PosV5Button
-                        variant="primary"
-                        size="md"
-                        :aria-label="$t('button.add_customer')"
-                        data-modal="#addCustomer"
-                        @click.prevent="addCustomers"
-                    >
-                        <template #icon>+</template>
-                    </PosV5Button>
-                </div>
-
-                <!-- Park / Parked shortcuts -->
-                <div class="grid grid-cols-2 gap-2">
-                    <!-- [QA 2026-09-28 · P1-18] Le bouton était actionnable sur un panier
-                         VIDE. `promptParkOrder` refusait déjà (depuis le 2026-04-21) en
-                         affichant `pos.park_requires_items`, donc rien n'était créé — mais
-                         un contrôle activé qui refuse est une mauvaise affordance, et
-                         l'audit externe en a justement tiré la fausse conclusion qu'un
-                         brouillon vide était créé. Le garde du gestionnaire est conservé
-                         en défense en profondeur. -->
-                    <PosV5Button
-                        variant="secondary"
-                        size="md"
-                        :disabled="parkingInFlight || carts.length === 0"
-                        :loading="parkingInFlight"
-                        data-testid="pos-park-order"
-                        @click="promptParkOrder"
-                    >
-                        <template #icon>⏸</template>
-                        {{ $t('pos.park') }}
-                    </PosV5Button>
-                    <!--
-                      [Wave Q-5 2026-05-20] Short label "En attente" inside
-                      the 2-col grid pill (icon 📦 + badge + label all in a
-                      40px-high button). Full string "Commandes en attente"
-                      moves to the title/aria-label so the canonical label
-                      stays discoverable (assistive tech + tooltip).
-                    -->
-                    <PosV5Button
-                        variant="ghost-counter"
-                        size="md"
-                        class="pos-v5-btn--park-toggle"
-                        :badge="parkedOrdersCount"
-                        :title="$t('pos.parked_orders')"
-                        :aria-label="$t('pos.parked_orders')"
-                        @click="openParkedOrders"
-                    >
-                        <template #icon>📦</template>
-                        {{ $t('pos.parked_orders_short') }}
-                    </PosV5Button>
-                </div>
-            </div>
-            <!--
-              [POS-V5] Cancel last cart line — undo subtil, pas destructif.
-              "Oops" en un tap (cf. POS-V4-CASHIER-OPS 2026-05-02 doctrine).
-            -->
-            <div v-if="carts.length > 0" class="mt-3">
-                <PosV5Button
-                    variant="ghost"
-                    size="sm"
-                    block
-                    data-testid="pos-cancel-last-line"
-                    @click="cancelLastCartLine"
-                >
-                    <template #icon>↻</template>
-                    {{ $t('pos.cancel_last_line') }}
-                </PosV5Button>
-            </div>
-
-            <!-- [POS-V5] Loyalty badge — warm gold/amber chaleureux. -->
-            <div v-if="selectedCustomerLoyalty.code" class="pos-v5-loyalty mt-3" role="status">
-                <span class="pos-v5-loyalty__icon" aria-hidden="true">⭐</span>
-                <span>
-                    <span v-if="selectedCustomerLoyalty.loading">...</span>
-                    <template v-else>
-                        <span class="pos-v5-loyalty__points">{{ selectedCustomerLoyalty.points ?? 0 }}</span> pts fidélité
-                        <span class="opacity-80 ml-1">({{ selectedCustomerLoyalty.code }})</span>
-                        <!--
-                          [FIDÉLITÉ CAISSE 2026-08-19] Une réduction en attente DOIT se voir avant
-                          d'encaisser : le caissier annonce un montant au client, il faut qu'il
-                          puisse vérifier d'un coup d'œil que la déduction est bien armée.
-                        -->
-                        <span
-                            v-if="checkoutProps.form.loyalty_redeem_points > 0"
-                            class="pos-v5-loyalty__points ml-2"
-                            data-testid="pos-loyalty-pending-redeem"
-                        >— {{ checkoutProps.form.loyalty_redeem_points }} pts déduits sur cette vente</span>
-                    </template>
-                </span>
-                <!-- [GOAL REMARQUES 2026-10-03 · R-015] « je veux annuler […] ça reste pour toute la
-                     commande » : retirer le client de CETTE vente, sans vider le panier. -->
                 <button
                     type="button"
-                    class="pos-v5-loyalty__retirer"
-                    data-testid="pos-loyalty-detach"
-                    :aria-label="$t('pos.loyalty_detach_aria')"
-                    :title="$t('pos.loyalty_detach_aria')"
-                    @click="retirerClientFidelite"
-                >✕</button>
+                    class="pos-v5-cart__cuisine"
+                    :class="{ 'pos-v5-cart__cuisine--libre': attenteCuisineTicket.total === 0 }"
+                    data-testid="pos-cart-kitchen-depth"
+                    :title="$t('pos.controle.bouton_hint')"
+                    @click="ouvrirTiroirControle('cuisine')"
+                >
+                    <span aria-hidden="true">🍳</span>
+                    <span v-if="attenteCuisineTicket.total === 0">{{ $t('pos.controle.cuisine_libre') }}</span>
+                    <span v-else class="pos-v5-tabular">{{ phraseAttenteCuisine }}</span>
+                </button>
             </div>
-
             <!--
               [POS-V5] Order type — segmented control V5 (mirror du wizard
               "Sur place / À emporter" pattern). Le delivery inline form reste
               identique pour ne pas casser la logique d'autocomplete d'adresse.
             -->
-            <fieldset class="mt-3">
-                <legend class="pos-v5-cart__eyebrow mb-2">{{ $t('label.select_order_type') }}</legend>
+            <fieldset class="mt-2">
+                <legend class="sr-only">{{ $t('label.select_order_type') }}</legend>
 
-                <!-- [LIVRAISON 2026-10-20] La livraison se pilote d'ici : suspendre / remettre d'un appui
-                     (deux temps pour éviter l'appui accidentel) et voir les tournées du jour. -->
-                <div class="mb-2 flex flex-wrap items-center gap-2" data-testid="pos-delivery-controls">
-                    <button
-                        type="button"
-                        class="h-8 rounded-full border px-3 text-xs font-bold transition"
-                        :class="deliveryEnabled ? 'border-green-400 text-green-800 bg-green-50' : 'border-red-300 text-red-700 bg-red-50'"
-                        :disabled="deliveryToggleBusy"
-                        data-testid="pos-delivery-toggle"
-                        :aria-label="deliveryEnabled ? 'Suspendre la livraison' : 'Remettre la livraison'"
-                        @click.prevent="onToggleDelivery"
-                    >
-                        <template v-if="deliveryToggleArmed">{{ deliveryEnabled ? 'Confirmer : suspendre ?' : 'Confirmer : remettre ?' }}</template>
-                        <template v-else>🛵 Livraison {{ deliveryEnabled ? 'active — suspendre' : 'suspendue — remettre' }}</template>
-                    </button>
-                    <button
-                        v-if="deliveryEnabled"
-                        type="button"
-                        class="h-8 rounded-full border border-[#D9DBE9] px-3 text-xs font-bold text-heading hover:bg-[#F5F5F7]"
-                        data-testid="pos-delivery-board-open"
-                        @click.prevent="showDeliveryBoard = true"
-                    >
-                        Tournées
-                    </button>
-                </div>
-
+                <!-- [CAISSE GÈRE TOUT 2026-11-22] « Livraison active — suspendre » et « Tournées » ont quitté le ticket : ils
+                     vivent dans le panneau Livraisons de l'accueil (PosLivraisonsPanel). Ce n'est pas un réglage de la VENTE
+                     en cours, et ils coûtaient une ligne au-dessus du nom du client. -->
                 <div class="pos-v5-segmented" role="radiogroup">
                     <!-- [POS-9.1.6] Dine-In gated by feature flag `pos.dine_in_enabled` (default false). -->
                     <label
@@ -1397,7 +1289,7 @@
                 <!-- [GOAL-8AXES V6 T-2.2.1 2026-08-05] Étiquette VISIBLE (pas seulement un
                      placeholder gris) : la repro Vague 2 a prouvé que le champ existait mais
                      restait indécouvrable — l'owner écrivait le nom au stylo sur le ticket. -->
-                <div v-if="checkoutProps.form.order_type !== orderTypeEnums.delivery" class="mt-3">
+                <div v-if="checkoutProps.form.order_type !== orderTypeEnums.delivery" class="mt-2">
                     <div class="pos-v5-cart__eyebrow mb-1">
                         👤 {{ $t('label.pos_customer_identity_label') || 'Nom du client (imprimé sur le ticket cuisine)' }}
                     </div>
@@ -1440,19 +1332,19 @@
                      un champ heure seul + des raccourcis (+15/+30/+1 h), et la date reste
                      repliée derrière un bouton. Le jour retenu est TOUJOURS affiché en clair
                      (« aujourd'hui »/« demain »/date) : rien n'est deviné en silence. -->
-                <div class="mt-2 flex flex-wrap items-center gap-2">
+                <div class="mt-2 flex flex-wrap items-center gap-1.5">
                     <label
                         for="pos-scheduled-time"
                         class="text-sm text-heading whitespace-nowrap"
                         title="Commande programmée : heure de retrait souhaitée (vide = tout de suite)"
-                    >⏰ Programmer</label>
+                    >⏰ <span class="pos-v5-cart__sched-mot">Programmer</span></label>
                     <input
                         id="pos-scheduled-time"
                         type="time"
                         v-model="scheduledTimeLocal"
                         step="300"
                         data-testid="pos-scheduled-time"
-                        class="w-28 h-10 text-base font-semibold tracking-wide rounded-lg border px-3 text-heading border-[#D9DBE9] focus:border-primary focus:outline-none"
+                        class="w-[6.5rem] h-9 text-sm font-semibold tracking-wide rounded-lg border px-2 text-heading border-[#D9DBE9] focus:border-primary focus:outline-none"
                     />
 
                     <!-- Raccourcis : le cas courant en caisse est « dans 20 minutes », pas une
@@ -1462,7 +1354,7 @@
                         :key="'sched-' + mins"
                         type="button"
                         :data-testid="'pos-scheduled-plus-' + mins"
-                        class="h-10 px-2.5 text-xs font-semibold rounded-lg border border-[#D9DBE9] text-heading hover:border-primary hover:text-primary"
+                        class="h-9 px-2 text-xs font-semibold rounded-lg border border-[#D9DBE9] text-heading hover:border-primary hover:text-primary"
                         :aria-label="'Programmer dans ' + mins + ' minutes'"
                         @click="scheduleIn(mins)"
                     >+{{ mins >= 60 ? (mins / 60) + ' h' : mins + ' min' }}</button>
@@ -1675,6 +1567,99 @@
                     </div>
                 </div>
             </fieldset>
+            <!-- [CAISSE GÈRE TOUT 2026-11-22] Client fidélité, mise en attente et commandes en attente sur UNE ligne, SOUS le
+                 nom et le type de commande : si un écran très bas doit encore rogner l'en-tête, c'est cette ligne secondaire
+                 qui passe sous le pli, jamais le nom du client ni « à emporter / livraison ». -->
+            <div class="mt-2 flex items-center w-full gap-2" data-testid="pos-cart-client-row">
+                    <div class="db-field flex-grow">
+                        <vue-select
+                            class="db-field-control text-sm rounded-lg appearance-none text-heading border-[#D9DBE9]"
+                            id="customer" v-model="checkoutProps.form.customer_id" :options="customers"
+                            @update:modelValue="changingUser" label-by="name" value-by="id" :closeOnSelect="true"
+                            :searchable="true" :clearOnClose="true" :placeholder="$t('label.select_customer')"
+                            :search-placeholder="$t('label.search_customer')" />
+                    </div>
+                    <PosV5Button
+                        variant="primary"
+                        size="sm"
+                        :aria-label="$t('button.add_customer')"
+                        data-modal="#addCustomer"
+                        @click.prevent="addCustomers"
+                    >
+                        <template #icon>+</template>
+                    </PosV5Button>
+                    <!-- [QA 2026-09-28 · P1-18] Le bouton était actionnable sur un panier
+                         VIDE. `promptParkOrder` refusait déjà (depuis le 2026-04-21) en
+                         affichant `pos.park_requires_items`, donc rien n'était créé — mais
+                         un contrôle activé qui refuse est une mauvaise affordance, et
+                         l'audit externe en a justement tiré la fausse conclusion qu'un
+                         brouillon vide était créé. Le garde du gestionnaire est conservé
+                         en défense en profondeur. -->
+                    <PosV5Button
+                        variant="secondary"
+                        size="sm"
+                        :disabled="parkingInFlight || carts.length === 0"
+                        :loading="parkingInFlight"
+                        data-testid="pos-park-order"
+                        :title="$t('pos.park')"
+                        :aria-label="$t('pos.park')"
+                        @click="promptParkOrder"
+                    >
+                        <template #icon>⏸</template>
+                        <span class="sr-only">{{ $t('pos.park') }}</span>
+                    </PosV5Button>
+                    <!--
+                      [Wave Q-5 2026-05-20] Short label "En attente" inside
+                      the 2-col grid pill (icon 📦 + badge + label all in a
+                      40px-high button). Full string "Commandes en attente"
+                      moves to the title/aria-label so the canonical label
+                      stays discoverable (assistive tech + tooltip).
+                    -->
+                    <PosV5Button
+                        variant="ghost-counter"
+                        size="sm"
+                        class="pos-v5-btn--park-toggle"
+                        :badge="parkedOrdersCount"
+                        :title="$t('pos.parked_orders')"
+                        :aria-label="$t('pos.parked_orders')"
+                        @click="openParkedOrders"
+                    >
+                        <template #icon>📦</template>
+                        <span class="hidden xl:inline">{{ $t('pos.parked_orders_short') }}</span>
+                    </PosV5Button>
+            </div>
+            <!-- [POS-V5] Loyalty badge — warm gold/amber chaleureux. -->
+            <div v-if="selectedCustomerLoyalty.code" class="pos-v5-loyalty mt-3" role="status">
+                <span class="pos-v5-loyalty__icon" aria-hidden="true">⭐</span>
+                <span>
+                    <span v-if="selectedCustomerLoyalty.loading">...</span>
+                    <template v-else>
+                        <span class="pos-v5-loyalty__points">{{ selectedCustomerLoyalty.points ?? 0 }}</span> pts fidélité
+                        <span class="opacity-80 ml-1">({{ selectedCustomerLoyalty.code }})</span>
+                        <!--
+                          [FIDÉLITÉ CAISSE 2026-08-19] Une réduction en attente DOIT se voir avant
+                          d'encaisser : le caissier annonce un montant au client, il faut qu'il
+                          puisse vérifier d'un coup d'œil que la déduction est bien armée.
+                        -->
+                        <span
+                            v-if="checkoutProps.form.loyalty_redeem_points > 0"
+                            class="pos-v5-loyalty__points ml-2"
+                            data-testid="pos-loyalty-pending-redeem"
+                        >— {{ checkoutProps.form.loyalty_redeem_points }} pts déduits sur cette vente</span>
+                    </template>
+                </span>
+                <!-- [GOAL REMARQUES 2026-10-03 · R-015] « je veux annuler […] ça reste pour toute la
+                     commande » : retirer le client de CETTE vente, sans vider le panier. -->
+                <button
+                    type="button"
+                    class="pos-v5-loyalty__retirer"
+                    data-testid="pos-loyalty-detach"
+                    :aria-label="$t('pos.loyalty_detach_aria')"
+                    :title="$t('pos.loyalty_detach_aria')"
+                    @click="retirerClientFidelite"
+                >✕</button>
+            </div>
+
         </header>
 
         <!--
@@ -1684,6 +1669,41 @@
           keep screen-reader context via headings / buttons.
         -->
         <div ref="ticketCorps" class="pos-v5-cart__body flex-1 min-h-0 overflow-y-auto thin-scrolling" role="region" :aria-label="$t('a11y.cart_region')" @scroll.passive="mesurerLignesCachees">
+            <!-- [CAISSE GÈRE TOUT 2026-11-22] Compte d'articles, « ↓ N lignes en dessous » et « annuler la dernière ligne » :
+                 épinglés en haut de la liste qui défile (ils parlent des produits, pas du client). -->
+            <div v-if="carts.length > 0" class="pos-v5-cart__barre" data-testid="pos-cart-sticky-bar">
+            <!--
+              [FINITION 2026-11-04] Sur un écran bas, le ticket montre 2 lignes entières : avec « 4 Articles »,
+              deux lignes étaient cachées SANS AUCUN signe (mesuré à 1024×768 : le bas du corps tombait pile
+              entre deux lignes). « ↓ N lignes en dessous » se lit à côté du compte d'articles, là où l'œil
+              cherche déjà « combien » ; placée sur le corps, elle masquait une corbeille. Disparaît dès
+              que tout est à l'écran (mesure : mesurerLignesCachees).
+            -->
+            <div class="pos-v5-cart__compte">
+                <PosV5Pill
+                    variant="brand"
+                    size="md"
+                >
+                    {{ totalItems() }} {{ totalItems() > 1 ? $t('label.items') : $t('label.item') }}
+                </PosV5Pill>
+                <span
+                    v-if="lignesCacheesBas > 0"
+                    class="pos-v5-cart__plus-bas"
+                    data-testid="pos-cart-hidden-below"
+                    role="status"
+                >↓ {{ lignesCacheesBas }} {{ lignesCacheesBas > 1 ? 'lignes' : 'ligne' }} en dessous</span>
+            </div>
+            <PosV5Button
+                variant="ghost"
+                size="sm"
+                class="pos-v5-cart__annuler"
+                data-testid="pos-cancel-last-line"
+                @click="cancelLastCartLine"
+            >
+                <template #icon>↻</template>
+                {{ $t('pos.cancel_last_line') }}
+            </PosV5Button>
+            </div>
             <article
                 v-for="(cart, index) in carts"
                 :key="`cart-${index}`"
@@ -2017,7 +2037,9 @@
 
             <!-- Totals block -->
             <div role="status" aria-live="polite" aria-atomic="true" class="mb-3">
-                <PosV5TotalRow :label="$t('label.sub_total')" :value="subtotalDisplay" />
+                <!-- [CAISSE GÈRE TOUT 2026-11-22] Le sous-total ne s'affiche que s'il DIFFÈRE du total (remise ou frais de livraison) :
+                     identique, il répétait le même nombre et coûtait une ligne au ticket. -->
+                <PosV5TotalRow v-if="posDiscount || checkoutProps.form.delivery_charge" :label="$t('label.sub_total')" :value="subtotalDisplay" />
                 <PosV5TotalRow
                     v-if="posDiscount"
                     :label="$t('label.discount')"
@@ -2339,6 +2361,8 @@
       @close="controlDrawerOpen = false"
       @encaisser="tiroirEncaisser"
       @livrer="tiroirLivrer"
+      @prete="tiroirPrete"
+      @ouvrir-cuisine="tiroirOuvrirCuisine"
       @annuler="tiroirAnnuler"
       @rafraichir="tiroirRafraichir"
       @ouvrir-suivi="tiroirOuvrirSuiviComplet"
@@ -2691,6 +2715,9 @@ import alertService from "../../../services/alertService";
 import { openDrawer as kioskHardwareOpenDrawer } from "../../../services/kioskHardware";
 import PaymentComponent from "./PaymentComponent.vue";
 import PosDeliveryBoard from "./PosDeliveryBoard.vue";
+import PosLivraisonsPanel from "./PosLivraisonsPanel.vue";
+import { partagerAEncaisser } from "../../../support/filesCaisse";
+import { marquerPreteEnCuisine } from "../../../support/actionsCuisine";
 import * as livraison from "../../../helpers/posLivraison";
 // [Wave X X1 P-OWNER 2026-05-21] Counter-collect SSOT sibling modal.
 // Replaces Wave W mode-picker template-block + methods (eb43fa180).
@@ -2798,6 +2825,7 @@ export default {
     name: "PosComponent",
     components: {
         PosDeliveryBoard,
+        PosLivraisonsPanel,
         CreateCustomerAddressComponent,
         CustomerAddressCreateComponent,
         ConnectionStatusBanner,
@@ -3183,6 +3211,10 @@ export default {
             deliveryToggleArmed: false,
             deliveryToggleBusy: false,
             showDeliveryBoard: false,
+            // [CAISSE GÈRE TOUT 2026-11-22] Commandes suivies par le panneau Livraisons (elles quittent « Prêt à livrer »)
+            // et compteur qui lui demande une relecture immédiate après une action de la caisse.
+            livraisonsSuivies: new Set(),
+            livraisonsRefreshKey: 0,
 
             // [P4] Inline delivery form — no separate modal, no map
             deliveryInline: {
@@ -3488,6 +3520,25 @@ export default {
          */
         filesControle: function () {
             return filesDeControle(this.serviceOrders);
+        },
+        /**
+         * [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] « Les commandes à encaisser de la borne séparément, les autres (téléphone)
+         * à part. » Même file serveur ; rangement par `support/filesCaisse.js` (même règle « borne » que CounterCollectQueue).
+         */
+        groupesAEncaisser: function () {
+            const { borne, autres } = partagerAEncaisser(this.kioskCashOrders);
+            return [
+                { id: 'borne', testid: 'pos-shortcuts-cash', icone: '🖥️', titre: 'Borne — à encaisser', liste: borne,
+                  vide: 'Aucun client de la borne n\'attend pour payer.' },
+                { id: 'telephone', testid: 'pos-shortcuts-phone', icone: '📞', titre: 'Téléphone & comptoir — à encaisser', liste: autres,
+                  vide: 'Aucune commande téléphone ou comptoir à encaisser.' },
+            ];
+        },
+        /** « Prêt à livrer » sans nos livraisons : elles vivent dans le panneau Livraisons (départ, remise, encaissement). */
+        readyOrdersComptoir: function () {
+            const suivies = this.livraisonsSuivies;
+            if (!suivies || suivies.size === 0) return this.readyOrders;
+            return this.readyOrders.filter((o) => !suivies.has(parseInt(o.id, 10)));
         },
         /**
          * Les commandes à encaisser d'AVANT la journée de service en cours.
@@ -5897,6 +5948,36 @@ export default {
         },
         tiroirLivrer(order) {
             this.markDelivered(order);
+        },
+        /**
+         * [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] « Une commande, je l'ai sortie moi-même, ils ont oublié de la mettre prête. »
+         * Même route que l'écran cuisine (`admin/kds-order/change-status`) : mêmes contrôles, mêmes effets (écran client, suivi).
+         */
+        async tiroirPrete(order) {
+            if (!order || order._readying) return;
+            order._readying = true;
+            try {
+                await marquerPreteEnCuisine(axios, order);
+                alertService.success(`Commande N°${order.queue_number || order.order_serial_no || order.id} prête`);
+                this.onLivraisonChanged();
+            } catch (e) {
+                alertService.error(e?.response?.data?.message || e?.message || this.$t('message.something_wrong'));
+            } finally {
+                order._readying = false;
+            }
+        },
+        /** L'écran de la cuisine tel que les cuisiniers le voient, dans un onglet à côté : la caisse reste ouverte. */
+        tiroirOuvrirCuisine() {
+            try {
+                window.open('/admin/kitchen-display-system', '_blank', 'noopener');
+            } catch (_) {
+                window.location.assign('/admin/kitchen-display-system');
+            }
+        },
+        /** Une action de la caisse sur une commande (prête, partie, livrée) : relire toutes les files et le panneau Livraisons. */
+        onLivraisonChanged() {
+            this.livraisonsRefreshKey += 1;
+            this.tiroirRafraichir();
         },
         tiroirAnnuler(order) {
             this.openCancelKioskCashDialog(order);
@@ -9661,6 +9742,36 @@ export default {
     border-left-color: var(--pos-v5-border-strong, #D9C9B8);
     background: var(--pos-v5-bg-subtle, #F7F3EC);
     color: var(--pos-v5-ink-muted, #8A8278);
+}
+/* [CAISSE GÈRE TOUT 2026-11-22] Titre du ticket et profondeur cuisine sur UNE rangée : une ligne de moins au-dessus du
+   nom du client. La pastille cuisine prend la place restante et passe à la ligne si sa phrase est longue. */
+.pos-v5-cart__head-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+.pos-v5-cart__head-row .pos-v5-cart__head-titles { margin-bottom: 0; flex: 0 0 auto; }
+.pos-v5-cart__head-row .pos-v5-cart__eyebrow { display: none; }
+.pos-v5-cart__head-row .pos-v5-cart__cuisine { flex: 1 1 150px; width: auto; margin-top: 0; }
+/* Le mot « Programmer » est réservé aux lecteurs d'écran : le ticket fait 400 px au plus, et avec le mot la ligne (⏰, heure,
+   +15 / +30 / +1 h) passait à 2 rangées à TOUTES les tailles mesurées (1280 → 1920), rognant l'en-tête de 45 px. L'icône ⏰,
+   l'infobulle et le libellé accessible restent. */
+.pos-v5-cart__sched-mot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Compte d'articles + « annuler la dernière ligne », ÉPINGLÉS en haut de la liste qui défile. Pleine largeur du corps
+   (marges négatives = son rembourrage) et fond opaque : les lignes passent DESSOUS, jamais à travers. */
+.pos-v5-cart__barre {
+    position: sticky;
+    top: calc(-1 * var(--pos-v5-space-3, 12px));
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: calc(-1 * var(--pos-v5-space-3, 12px)) calc(-1 * var(--pos-v5-space-4, 16px)) var(--pos-v5-space-2, 8px);
+    padding: 6px var(--pos-v5-space-4, 16px);
+    background: var(--pos-v5-bg-panel, #fff);
+    border-bottom: 1px solid var(--pos-v5-border, #EFE7DC);
 }
 
 /* [PRINT-DECISION-COUNTER-COLLECT 2026-09-24] Même bandeau que le prompt de

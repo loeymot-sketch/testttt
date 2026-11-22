@@ -115,7 +115,9 @@ describe('file « À encaisser » : aperçu technique des produits (R-009)', () 
 
     it('la file de la caisse affiche cet aperçu sous le numéro', () => {
         const src = fs.readFileSync(path.resolve(__dirname, '../../resources/js/components/admin/pos/PosComponent.vue'), 'utf8');
-        const ligne = src.slice(src.indexOf('v-for="o in kioskCashOrders.slice(0, 4)"'), src.indexOf('pos-shortcut-encaisser-'));
+        // [CAISSE GÈRE TOUT 2026-11-22] La file est rendue par groupe (borne / téléphone) : même ligne, même aperçu.
+        const ligne = src.slice(src.indexOf('v-for="o in g.liste.slice(0, 4)"'), src.indexOf('pos-shortcut-encaisser-'));
+        expect(src.indexOf('v-for="o in g.liste.slice(0, 4)"')).toBeGreaterThan(-1);
         expect(ligne).toContain('pos-shortcut-apercu-');
         expect(ligne).toMatch(/apercuCommande\(o\)\.texte/);
         // [revue vague 3 · P3] « avec l'heure de commande » (propriétaire, 02/09).
