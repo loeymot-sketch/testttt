@@ -1,0 +1,174 @@
+{
+ "wave": "UBER",
+ "round": 1,
+ "states_reviewed": 10,
+ "findings": [
+  {
+   "id": "UBER-001",
+   "state_artifact": "round-1/1280-05-kds.png ; 1280-05-kds.dom.txt ; 1280-papier.txt",
+   "category": "numeric_integrity",
+   "severity": "P2",
+   "evidence": "Divergence entre surfaces sur la place des boissons de menu. Papier (1280-papier.txt) : aucune boisson sous les produits, rubrique « BOISSONS / DESSERTS » en bas avec « 1 Oasis Tropical » x2 (exigence 3 respectée). Aperçu (1280-03-apercu.png) : idem, bandeau « EN BAS DU TICKET · BOISSONS ET DESSERTS ». Mais l'écran cuisine affiche la boisson SOUS chaque Terminator : 1280-05-kds.dom.txt « MENU : KTP / ▸ / 1× Oasis Tropical » puis « MENU : HAN / ▸ / 1× Oasis Tropical » ; visible sur 1280-05-kds.png (« ▸ 1× Oasis Tropical » sous chaque menu, cartes A à D). Aucune trace de la notion « en bas » côté KDS : grep « en_bas|boissonsEtDessertsUber » ne trouve que UberPhotoCaptureComponent.vue, OrderReceiptEscPosRenderer.php, KitchenTicketSymbolicFormatter.php, UberTicketPreviewBuilder.php — rien dans resources/js/helpers/kdsSymbolic.js ni components/admin/kitchenDisplaySystem/. Aucun article perdu (3 boissons présentes partout) : c'est une incohérence de présentation, l'exigence 3 étant formulée pour le papier.",
+   "fix_hint": "Faire suivre au KDS la règle du papier (regrouper les boissons de menu et les desserts dans un pied de carte), ou demander au propriétaire si l'exigence 3 vaut aussi pour l'écran. Jumeau à prévoir dans resources/js/helpers/kdsSymbolic.js / KdsOrderCard.vue.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-002",
+   "state_artifact": "round-1/1280-05-kds.png",
+   "category": "empty_state",
+   "severity": "P2",
+   "evidence": "À 1280×900, chaque carte KDS de cette commande de 6 lignes ne montre que les 3 premières : on voit les deux Terminator et « MENU ENFANT NUGGETS | KTP », son badge « MENU : KTP » est à moitié masqué par le dégradé au-dessus de « Prêt » ; « Tacos | P | BL FRO / FRITES : AME », « TIR » et « Oasis Tropical 33cl » (présents dans 1280-05-kds.dom.txt) sont invisibles sans défiler dans la carte. Le corps défile (KdsOrderCard.vue:891 overflow-y:auto) et seul un dégradé décoratif le signale (KdsOrderCard.vue:995 .kds-card__body-fade). Rien n'indique combien de lignes restent cachées : la boisson seule et le dessert (justement ceux qu'on veut « ne pas oublier ») sont ceux qui disparaissent.",
+   "fix_hint": "KdsOrderCard.vue : afficher un compteur « +3 lignes ↓ » quand scrollHeight > clientHeight, ou réduire la hauteur des lignes de menu ; au minimum prouver par capture que la fin de carte est lisible.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-003",
+   "state_artifact": "round-1/390-05-kds.png",
+   "category": "text_truncation",
+   "severity": "P2",
+   "evidence": "À 390 px, l'écran cuisine est illisible : 6 cartes ([A] à [F]) d'environ 50 px de large côte à côte ; on ne lit que « [A] », « N°U », « ENTE », « :07 » et des « 1 » isolés ; aucun nom de produit, aucune sauce. Le sélecteur indique « 4 » colonnes. La largeur de colonne est calculée sans minimum (KdsV2Grid.vue:696 grid-auto-columns: calc((100% - 20px - (var(--kds-cols,4) - 1) * 10px) / var(--kds-cols,4))). Sévérité P2 et non P1 : le KDS est un écran mural ou une tablette, pas une surface téléphone. Mais le menu latéral de l'admin y mène depuis le téléphone qui sert justement à photographier le ticket.",
+   "fix_hint": "KdsV2Grid.vue : sous ~600 px, forcer 1 colonne (ou basculer en mode tablette, qui calcule déjà --kds-cols sur la largeur réelle) ; ajouter une capture 390 au banc KDS.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-004",
+   "state_artifact": "round-1/390-01-ecran-vide.png ; 390-02-photo-choisie.png ; 390-03-apercu.png ; 390-04-envoye.png",
+   "category": "element_overlap",
+   "severity": "P2",
+   "evidence": "Liste « Commandes du service » à 390 px : (a) le nom du client disparaît entièrement. « Sully D. » et « Nadia (essai doublon) » sont dans le DOM (390-03-apercu.dom.txt) mais invisibles sur les PNG, parce que .uber-cap-recent-client est flex 1 1 auto avec min-width:0 et overflow:hidden (UberPhotoCaptureComponent.vue:692). (b) Le numéro long chevauche le code cuisson : on lit « #E2E128073482Cordon ». (c) L'heure déborde de la carte, coupée au bord de l'écran (« 20:34 » → « 20:3 ») et le chevron « › » sort du cadre, y compris sur les lignes courtes « à valider #D21NV 1F 21:13 › ». Nuance : (b) vient des numéros synthétiques à 13 caractères du banc ; un vrai numéro Uber (#D21NV) ne chevauche pas. (a) et (c) se produisent aussi avec des données réelles. Le nom du client sert à remettre la commande au coursier, et cette page est faite pour être tenue au téléphone.",
+   "fix_hint": "UberPhotoCaptureComponent.vue:683-694 : sous 480 px, passer la ligne en grille sur 2 lignes (état + numéro + heure / client + cuisson), donner à .uber-cap-recent-num overflow:hidden + text-overflow:ellipsis, et garder au client une largeur minimale.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-005",
+   "state_artifact": "round-1/1280-01-ecran-vide.png ; 1280-04-envoye.png",
+   "category": "empty_state",
+   "severity": "P2",
+   "evidence": "« Commandes du service » n'est pas limité au service. 1280-01-ecran-vide.dom.txt liste après 20:29 des captures « à valider #D21NV Nadia (essai doublon) 21:13 », « #V20NV Sami (essai visuel) 05:21 » et des « illisible » à 22:35-22:37 : des heures PLUS TARDIVES que la commande la plus récente (20:34), donc d'autres jours, affichées sans date. Le code ne filtre pas sur la date : UberPhotoCaptureController.php:281-284 `UberTicketCapture::query()->orderByDesc('id')->limit(...)`. Conséquences : de vieilles captures « à valider » ressemblent à des commandes en attente maintenant, et 15 lignes sur 20 sont des lectures « illisible — sans nom », qui poussent hors de la liste les vraies commandes du jour.",
+   "fix_hint": "UberPhotoCaptureController::recent() : filtrer sur le service ou la journée en cours (whereDate created_at = aujourd'hui, ou ouverture de caisse), ou afficher la date quand elle n'est pas aujourd'hui ; envisager de replier les « illisible ».",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-006",
+   "state_artifact": "round-1/1280-papier.txt ; 1280-papier.b64 ; 390-papier.txt",
+   "category": "text_truncation",
+   "severity": "P2",
+   "evidence": "Menu enfant sur le papier : le produit est imprimé en bandeau inversé (cadre noir), comme un badge, et sa sauce produit est rejetée sur un bandeau à part qui commence par une barre. Octets décodés de 1280-papier-reponse.txt : GS!0x11 ESC E1 '  ' GS B1 ' MENU ENFANT NUGGETS ' GS B0 LF '  ' GS B1 ' | KTP ' GS B0 LF … GS B1 ' MENU : KTP ' GS B0. 1280-papier.txt : « MENU ENFANT NUGGETS » / « | KTP » / « MENU : KTP ». Le cuisinier voit trois bandeaux noirs d'affilée, dont deux disent « KTP » : la sauce des nuggets et celle des frites se ressemblent. Cause : 'cadre' => estProduitAFrites($name) (OrderReceiptEscPosRenderer.php:551 ; KitchenTicketSymbolicFormatter.php:325-330 renvoie vrai pour « menu enfant »), et l'enroulement à $halfW - 2 (OrderReceiptEscPosRenderer.php:595) coupe juste avant « | KTP ». L'exigence 1 reste respectée dans le bloc (la sauce est sous son produit), mais la présentation est ambiguë. L'aperçu (« MENU ENFANT NUGGETS | KTP » sur une ligne) et le KDS (« MENU ENFANT / NUGGETS | KTP ») ne montrent pas cette coupure.",
+   "fix_hint": "OrderReceiptEscPosRenderer.php:595 : ne jamais commencer une ligne enroulée par « | » (couper avant le dernier mot du nom ou remettre la barre en fin de ligne précédente, comme pour « S | TER | K Cordon | ») ; ou n'encadrer que le nom et laisser la sauce produit en clair.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-007",
+   "state_artifact": "round-1/1280-03-apercu.png ; 1280-01-ecran-vide.png ; 1280-04-envoye.png",
+   "category": "color_contrast",
+   "severity": "P2",
+   "evidence": "Texte blanc sur le vert Uber #06C167 (UberPhotoCaptureComponent.vue:628 .uber-cap-btn--primary : « Photographier le ticket », « Reprendre la photo », « Ticket suivant ») : contraste calculé ≈ 2,4:1, sous les 3:1 exigés même pour un texte gras de grande taille. Même vert pour le libellé « en cuisine » sur fond blanc (ligne 689, ≈ 2,4:1, 15 px) et heure #94a3b8 sur blanc (ligne 694, ≈ 2,6:1). Ce sont les boutons principaux d'un écran utilisé debout, en cuisine, téléphone à la main.",
+   "fix_hint": "Foncer le vert (ex. #047857, ≈ 5,5:1 avec du blanc) ou passer le texte du bouton en #1A1A1A ; heure en #64748b.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-008",
+   "state_artifact": "round-1/rapport.json ; 1280-kds-cartes.txt ; 390-kds-cartes.txt ; 1280-05-kds.png",
+   "category": "audit_integrity",
+   "severity": "P2",
+   "evidence": "L'instrument KDS ne mesure rien : 1280-kds-cartes.txt et 390-kds-cartes.txt font 0 octet, et rapport.json ne contient AUCUNE assertion sur l'écran cuisine (clés : scan, confirm, orderId, doublons, enBas, papier, erreursConsole, http4xx5xx). La capture 1280-05-kds.png ne montre pas la commande testée : U3481 est la carte [E], coupée au bord droit (on lit « U34 »). Celle à 390 (U5425, carte [F]) est illisible (voir UBER-003). La cohérence KDS n'a donc été vérifiée qu'à la main, par ce superviseur, via les *.dom.txt.",
+   "fix_hint": "Réparer le sélecteur qui remplit *-kds-cartes.txt (carte ciblée par N°U<4 derniers chiffres>), y ajouter une assertion par ligne (produit, menu, boissons) dans rapport.json, et faire défiler la carte testée dans le champ avant la capture.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-009",
+   "state_artifact": "round-1/ticket-1280.json ; rapport.json",
+   "category": "audit_integrity",
+   "severity": "P2",
+   "evidence": "Couverture incomplète des exigences. Le ticket injecté ne contient ni rubrique « SUPPLÉMENTS… », ni titre « BOISSON » seul, ni quantité supérieure à 1 (toutes les lignes ont \"quantity\":1), ni supplément payant au sandwich. L'exigence 5, qui cite « SUPPLÉMENTS… », n'est donc prouvée que pour FORMULE, SAUCE GRATUITE FRITES et SAUCE SUPPLÉMENTAIRE FRITES. Le comportement de « 2x Terminator en menu » est inconnu : deux boissons agrégées ou une seule ? Un doublon signalé ou non ? Le banc s'en tient au cas simple.",
+   "fix_hint": "Ajouter au round 2 un second ticket avec « SUPPLÉMENTS : Cheddar », une ligne « 2x » en menu avec boisson, et un titre de rubrique « BOISSONS » seul ; vérifier papier, aperçu et KDS.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-010",
+   "state_artifact": "round-1/rapport.json",
+   "category": "audit_integrity",
+   "severity": "P2",
+   "evidence": "Le code mesuré n'est pas identifié. rapport.json ne contient aucun SHA. Le gitStatus de la session montre que les trois fichiers qui fabriquent ce papier sont MODIFIÉS et non commités : OrderReceiptEscPosRenderer.php (+16/-5 : supplément et note en hauteur ×3, note en bandeau inversé), KitchenTicketSymbolicFormatter.php (CODE_ECRIT_EN_ENTIER étendu) et MeatPortionCalculator.php (bol = 2 frites). HEAD = 9db42fe91. Le papier de ce round reflète donc un état de travail que d'autres sessions peuvent encore changer : un round 2 « vert » ne prouverait rien sur un commit.",
+   "fix_hint": "Enregistrer dans rapport.json `git rev-parse HEAD` + `git diff --stat` des fichiers servis ; relancer le banc après commit (pathspec) des trois fichiers.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-011",
+   "state_artifact": "round-1/1280-05-kds.dom.txt ; 1280-papier.txt ; 1280-03-apercu.dom.txt",
+   "category": "numeric_integrity",
+   "severity": "P3",
+   "evidence": "Libellé du dessert différent selon la surface : aperçu « Tiramisu », papier « Tiramisu » (volontairement écrit en entier, OrderReceiptEscPosRenderer.php:556 « pas « TIR » : en bas, c'est le nom qui évite l'oubli »), mais KDS « 1× / TIR ». La raison invoquée pour le papier vaut aussi pour l'écran.",
+   "fix_hint": "kdsSymbolic.js : appliquer la même règle « dessert / boisson seule = nom entier » que le papier.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-012",
+   "state_artifact": "round-1/1280-papier.txt ; 1280-papier-reponse.txt",
+   "category": "visual_hash_drift",
+   "severity": "P3",
+   "evidence": "Pied du papier hétérogène. Les boissons de menu sont imprimées petites et indentées (« 1 Oasis Tropical », GS!0x01, double hauteur seulement), alors que le dessert et la boisson seule sortent en double taille SANS quantité (« Tiramisu », « Oasis Tropical 33cl », GS!0x11). Trois Oasis dans la même rubrique s'écrivent de deux façons, et rien ne les additionne (« 1 Oasis Tropical » deux fois). Aucune perte ; lecture moins directe pour compter les canettes.",
+   "fix_hint": "Uniformiser la rubrique du bas : une ligne « N × Nom » par article, même taille, et additionner les boissons identiques de menu (« 2 Oasis Tropical »).",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-013",
+   "state_artifact": "round-1/1280-03-apercu.png",
+   "category": "visual_hash_drift",
+   "severity": "P3",
+   "evidence": "Les boissons du bandeau « EN BAS DU TICKET » sont écrites en bleu lien #1d4ed8 (UberPhotoCaptureComponent.vue:665 .uber-cap-drink) : couleur hors palette Cayenne (#F4501E / #FFB800 / #1A1A1A), qui laisse croire à un lien cliquable. L'écran mélange aussi deux couleurs d'action principale : vert Uber (« Reprendre la photo ») et orange (« Envoyer en cuisine »).",
+   "fix_hint": "Passer .uber-cap-drink en #1A1A1A gras, ou en pastille neutre.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-014",
+   "state_artifact": "round-1/1280-papier.txt ; 1280-console.json",
+   "category": "audit_integrity",
+   "severity": "P3",
+   "evidence": "Deux défauts d'instrument. (a) Le décodeur du papier laisse passer un octet de commande : la première ligne de 1280-papier.txt est « tCUISINE ». Le b64 commence par 1B 40 1B 74 13 (ESC @, ESC t 19 = page de codes) : le « t » est le paramètre d'ESC t, il n'est pas imprimé. (b) 1280-console.json et 390-console.json ne donnent que « Failed to load resource: net::ERR_CONNECTION_REFUSED » sans URL : l'attribution des 6 erreurs aux ponts :9100/:9101 n'est pas prouvée par les artefacts, même si elle est plausible (kitchenLocalPrinter.js et KitchenDisplaySystemComponent.vue appellent ces ports).",
+   "fix_hint": "Décodeur : avaler les paramètres d'ESC t/ESC a/ESC E/GS !/GS B. Collecteur console : enregistrer msg.location().url, ou écouter page.on('requestfailed') et consigner l'URL.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 1
+  }
+ ],
+ "summary": {
+  "P0": 0,
+  "P1": 0,
+  "P2": 10,
+  "P3": 4,
+  "open_P0": 0,
+  "open_P1": 0,
+  "open_P2": 10,
+  "open_P3": 4
+ },
+ "round_to_round_closures": {},
+ "verdict": "GREEN",
+ "notes": "Superviseur adverse, round 1, lecture seule. 10 PNG ouverts un par un, 10 dom.txt, 2 papiers décodés et leurs octets b64, 2 tickets injectés, 2 journaux réseau, 2 consoles. VÉRIFICATION DES 6 EXIGENCES SUR LE PAPIER (1280 et 390 identiques à U3481/U5425 près) : (1) RESPECTÉE : « S | TER | K Cordon | / ST | BBQ », « … ST | HAN SAM », « Tacos | P | BL FRO » ; Menu enfant : « | KTP » sous son produit (présentation discutable, UBER-006). (2) RESPECTÉE : sauces frites sur le badge « MENU : KTP », « MENU : HAN », « MENU : KTP » (menu enfant), « FRITES : AME » (Tacos, formule frites seules) ; aucune sauce de frites dans le sandwich (Ketchup du 1er Terminator absent de sa ligne produit). (3) RESPECTÉE sur le papier : aucune boisson sous un produit ; rubrique « BOISSONS / DESSERTS » en bas avec 1 Oasis Tropical ×2 + Tiramisu + Oasis Tropical 33cl. Non suivie par le KDS (UBER-001). (4) RESPECTÉE : chaque badge MENU/FRITES reste sous son produit ; CUISSON 4F = 2 menus Terminator + menu enfant + formule Tacos. (5) RESPECTÉE pour les rubriques présentes : ni FORMULE, ni SAUCE GRATUITE FRITES, ni SAUCE SUPPLÉMENTAIRE FRITES n'apparaissent sur le papier, l'aperçu ou le KDS ; SUPPLÉMENTS non testé (UBER-009). (6) RESPECTÉE : 1 alerte jaune « Boisson peut-être lue deux fois … menu « Terminator » » sur « Oasis Tropical 33cl » (1280-03-apercu.png), la ligne est conservée et la boisson est bien imprimée (« Oasis Tropical 33cl » en bas du papier) et visible au KDS. COHÉRENCE ENTRE SURFACES : 6 lignes et 3 boissons dans le ticket, l'aperçu, le papier et le KDS ; aucun article perdu ni dupliqué. CUISSON « 2K 2P 2Cordon 6Nug 4F » identique sur l'aperçu, le papier, le KDS et la liste du service, et cohérente avec MeatPortionCalculator : Terminator = ½K + ½Cordon chacun → 2K 2Cordon ; Tacos poulet portion complète → 2P ; Menu enfant nuggets recette fixe 6 Nug (MeatPortionCalculator.php:140). La taille « M » du Tacos est volontairement retirée (KitchenTicketSymbolicFormatter.php:296-302, décision propriétaire 2026-07-22) : ce n'est pas un défaut. Client « Sully D. », « *** LIVRAISON *** », N°U3481/U5425 cohérents entre papier et KDS. RÉSEAU : aucune réponse 4xx/5xx (scan 200, confirm 200, escpos 200, kds-order 200) ; environ 25 POST csp-report 204 (liste blanche, mais volume élevé, à surveiller). CONSOLE : 6 ERR_CONNECTION_REFUSED par largeur, non comptés comme défaut produit (contexte ponts d'impression connu, URL non prouvée : UBER-014). Non compté comme défaut : la vignette « Photo 1 » sans image (la photo factice est un JSON) ; le toast qui recouvre l'en-tête (comportement normal). HYGIÈNE DU BANC : chaque round laisse 2 commandes Uber factices « en cuisine » sur la base de dev (cartes [A] à [F] du KDS : U6533, U9263, U9939, U2309 des passes précédentes, plus 10270 et 10271 de ce round) et des captures « illisible » : à purger, sinon les rounds suivants mesurent un KDS saturé. Point produit non compté (contexte connu) : après l'envoi, l'écran affiche « partie en cuisine » sans savoir si le papier est réellement sorti (impression tirée par le pont, cf. commentaire UberPhotoCaptureComponent.vue:535). Avec le pont arrêté, l'employé n'a aucun signal. À instruire avec le propriétaire."
+}
