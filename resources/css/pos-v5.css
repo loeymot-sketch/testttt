@@ -159,6 +159,51 @@
     grid-row: 2;
 }
 
+/* -----------------------------------------------------------------------------
+   Ruban MONTÉ DANS LA BARRE DU HAUT (emplacement `.caisse-ruban-entete`, entre le logo et le compte).
+   Il n'a plus de cadre à lui (celui de la barre suffit) et ne passe JAMAIS à la ligne : s'il ne tient pas,
+   la caisse le détecte (débordement de l'emplacement) et le redescend dans la page, où il peut se replier.
+   `container-type: normal` : dans la barre sa largeur vient de son contenu — un conteneur de requêtes
+   (confinement en largeur) la ramènerait à zéro.
+   ----------------------------------------------------------------------------- */
+.caisse-ruban-entete .pos-v5-operator-bar {
+    container-type: normal;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.caisse-ruban-entete .pos-ruban .pos-v5-operator-bar__actions,
+.caisse-ruban-entete .pos-ruban .pos-op-cluster,
+.caisse-ruban-entete .pos-ruban .pos-op-cluster__row {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+}
+.caisse-ruban-entete .pos-ruban .pos-v5-operator-bar__live {
+    flex-shrink: 0;
+    margin-left: 4px;
+}
+/* Cible tactile d'abord : 45 px CSS, soit 41 px à l'écran sous le zoom caisse (les anciens boutons en faisaient 36).
+   La barre du haut passe de 53 à 55 px à l'écran ; le ticket (posé à 57,6 px) et la page ne bougent pas. */
+.caisse-ruban-entete .pos-ruban .pos-op-cluster__row .pos-v5-btn {
+    min-height: 45px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+/* Dans la barre, le nom complet (« Suivi commandes », « Ouvrir tiroir »…) attend les grands écrans. */
+@media (min-width: 1700px) {
+    .caisse-ruban-entete .pos-ruban .pos-ruban__lib--court {
+        display: none;
+    }
+    .caisse-ruban-entete .pos-ruban .pos-ruban__lib--long {
+        display: inline;
+    }
+}
+
 /* Nom court par défaut (« Suivi », « Tiroir »…) ; le nom complet dès que le ruban a la place. */
 .pos-ruban__lib--long {
     display: none;

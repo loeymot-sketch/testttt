@@ -339,6 +339,18 @@ body { @apply text-base font-normal font-rubik scroll-smooth text-paragraph bg-w
     @media (min-width: 1024px) {
         body[data-caisse-zoom] .db-main { padding-top: 64px }
     }
+    /* [CAISSE COMPACTE 2026-11-24] Emplacement du ruban de la caisse dans la barre du haut (BackendNavbarComponent).
+       Hors caisse : un bloc souple VIDE, sans effet (les commandes de droite restent à droite). `overflow: hidden`
+       + contenu qui ne passe jamais à la ligne : c'est ce qui permet à la caisse de MESURER si le ruban tient
+       (`scrollWidth > clientWidth` ⇒ il redescend dans la page, cf. resources/js/support/rubanCaisse.js). */
+    .caisse-ruban-entete { display: none }
+    @media (min-width: 1024px) {
+        .caisse-ruban-entete { display: flex; align-items: center; flex: 1 1 0%; min-width: 0; overflow: hidden }
+    }
+    /* Ruban dans la barre : le sélecteur de langue (poste figé en français) et le lien « caisse » (la page déjà
+       ouverte) lui laissent la place. Ils reviennent dès que le ruban redescend ou qu'on quitte la caisse. */
+    body[data-caisse-ruban="entete"] .db-header-langue,
+    body[data-caisse-ruban="entete"] .db-header-lien-caisse { display: none }
     /* [KDS-A-01 2026-07-06] Route-scoped (classe posée/retirée par KitchenDisplaySystemComponent
        mounted/beforeUnmount, même pattern que `.expand`) : db-main est display:block, donc le
        `flex:1` de .kds-v2 était inerte → la grille prenait la hauteur de son contenu (~514px)

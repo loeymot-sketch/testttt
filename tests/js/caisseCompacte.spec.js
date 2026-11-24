@@ -18,18 +18,20 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import PosComponent from '../../resources/js/components/admin/pos/PosComponent.vue';
 import PosLivraisonsPanel from '../../resources/js/components/admin/pos/PosLivraisonsPanel.vue';
+import { EMPLACEMENT_RUBAN, ecranAccepteRubanEntete, rubanDeborde } from '../../resources/js/support/rubanCaisse';
 
 const lire = (chemin) => readFileSync(resolve(process.cwd(), chemin), 'utf-8');
 const caisse = lire('resources/js/components/admin/pos/PosComponent.vue');
 const panneauLivraisons = lire('resources/js/components/admin/pos/PosLivraisonsPanel.vue');
 const stylesCaisse = lire('resources/css/pos-v5.css');
 const stylesApp = lire('resources/css/app.css');
+const barreDuHaut = lire('resources/js/components/layouts/backend/BackendNavbarComponent.vue');
 
-/** Le bloc du ruban dans le gabarit : de son ouverture à la fermeture de l'en-tête. */
+/** Le bloc du ruban dans le gabarit : de l'ouverture de son `Teleport` à sa fermeture. */
 const ruban = (() => {
-    const debut = caisse.indexOf('data-testid="pos-ruban"');
-    const fin = caisse.indexOf('</header>', debut);
-    return caisse.slice(debut, fin);
+    const debut = caisse.indexOf('<Teleport :to="cibleRuban"');
+    const fin = caisse.indexOf('</Teleport>', debut);
+    return debut === -1 ? '' : caisse.slice(debut, fin);
 })();
 
 /** La règle CSS d'un sélecteur exact (première occurrence), accolades comprises. */
@@ -41,7 +43,7 @@ const regle = (source, selecteur) => {
 
 describe('Ruban de la caisse — une ligne, rien de retiré', () => {
     it('le bandeau porte le repère du ruban et garde son titre pour les lecteurs d\'écran', () => {
-        expect(caisse).toMatch(/<header class="[^"]*pos-ruban[^"]*"[^>]*data-testid="pos-ruban"/);
+        expect(ruban).toMatch(/class="[^"]*pos-ruban[^"]*"\s+data-testid="pos-ruban"/);
         expect(ruban).toMatch(/<h1 class="[^"]*pos-ruban__titre[^"]*">[^<]*Commande rapide<\/h1>/);
         // Le titre est masqué par découpe (toujours lu), jamais par `display: none`.
         const titre = regle(stylesCaisse, '.pos-ruban__titre');
@@ -187,5 +189,124 @@ describe('Recherche — au bout de la ligne des pastilles, avec un vrai cadre', 
         const champ = regle(caisse, '.pos-shortcuts .pos-v4-search');
         expect(champ).toContain('height: 32px');
         expect(champ).toContain('order: -1');
+    });
+});
+
+describe('Ruban dans la barre du haut — il y monte seulement s\'il tient en entier', () => {
+    it('la barre du haut réserve UN emplacement, que la caisse vise par le même identifiant', () => {
+        expect(EMPLACEMENT_RUBAN).toBe('caisse-ruban-entete');
+        expect(barreDuHaut.match(/<div id="caisse-ruban-entete"/g).length).toBe(1);
+        // La cible est l'élément trouvé, jamais un sélecteur ; sans cible, le déplacement reste désactivé (activer un
+        // déplacement vers une cible introuvable cassait le rendu de toute la caisse au premier chargement).
+        expect(caisse).toContain('<Teleport :to="cibleRuban" :disabled="!rubanDansEntete || !cibleRuban">');
+        // Par défaut le ruban est rendu DANS LA PAGE : il ne monte qu'après mesure.
+        const etat = PosComponent.data.call({});
+        expect(etat.rubanDansEntete).toBe(false);
+        expect(etat.cibleRuban).toBeNull();
+    });
+
+    it('rubanDeborde : absent, sans largeur ou plus large que sa place ⇒ il redescend', () => {
+        expect(rubanDeborde(null)).toBe(true);
+        expect(rubanDeborde(undefined)).toBe(true);
+        expect(rubanDeborde({ scrollWidth: 900, clientWidth: 0 })).toBe(true);
+        expect(rubanDeborde({ scrollWidth: 901, clientWidth: 880 })).toBe(true);
+        expect(rubanDeborde({ scrollWidth: 882, clientWidth: 880 })).toBe(true);
+        // Tolérance d'un pixel (arrondis du zoom 0,9), et place suffisante.
+        expect(rubanDeborde({ scrollWidth: 881, clientWidth: 880 })).toBe(false);
+        expect(rubanDeborde({ scrollWidth: 700, clientWidth: 880 })).toBe(false);
+    });
+
+    it('ecranAccepteRubanEntete : seulement à partir de 1024 px, jamais d\'exception', () => {
+        const fenetre = (large) => ({ matchMedia: (q) => ({ matches: q === '(min-width: 1024px)' && large }) });
+        expect(ecranAccepteRubanEntete(fenetre(true))).toBe(true);
+        expect(ecranAccepteRubanEntete(fenetre(false))).toBe(false);
+        expect(ecranAccepteRubanEntete(null)).toBe(false);
+        expect(ecranAccepteRubanEntete({})).toBe(false);
+        expect(ecranAccepteRubanEntete({ matchMedia: () => { throw new Error('refusé'); } })).toBe(false);
+    });
+
+    const doubleCaisse = (emplacement, large = true) => {
+        const corps = { attributs: {}, setAttribute(n, v) { this.attributs[n] = v; }, removeAttribute(n) { delete this.attributs[n]; } };
+        const ticks = [];
+        const vm = {
+            rubanDansEntete: false,
+            cibleRuban: null,
+            _destroyed: false,
+            $nextTick: (fn) => ticks.push(fn),
+        };
+        for (const nom of ['evaluerRuban', 'verifierRubanEntete', 'poserRuban']) {
+            vm[nom] = PosComponent.methods[nom].bind(vm);
+        }
+        const avant = { document: globalThis.document, window: globalThis.window };
+        globalThis.document = { body: corps, getElementById: (id) => (id === EMPLACEMENT_RUBAN ? emplacement : null) };
+        globalThis.window = { matchMedia: () => ({ matches: large }) };
+        return { vm, corps, vider: () => { while (ticks.length) ticks.shift()(); }, rendre: () => { globalThis.document = avant.document; globalThis.window = avant.window; } };
+    };
+
+    it('il tient ⇒ il monte, et la barre lui laisse la place (repère sur <body>)', () => {
+        const d = doubleCaisse({ scrollWidth: 800, clientWidth: 900 });
+        try {
+            d.vm.evaluerRuban();
+            d.vider();
+            expect(d.vm.rubanDansEntete).toBe(true);
+            expect(d.vm.cibleRuban).not.toBeNull();
+            expect(d.corps.attributs['data-caisse-ruban']).toBe('entete');
+        } finally { d.rendre(); }
+    });
+
+    it('il déborde ⇒ il redescend dans la page, et le repère est retiré', () => {
+        const d = doubleCaisse({ scrollWidth: 1000, clientWidth: 900 });
+        try {
+            d.vm.evaluerRuban();
+            // Entre les deux temps il est monté (c'est ce qui permet de le mesurer)…
+            expect(d.vm.rubanDansEntete).toBe(true);
+            d.vider();
+            // … et la mesure le fait redescendre.
+            expect(d.vm.rubanDansEntete).toBe(false);
+            expect(d.corps.attributs['data-caisse-ruban']).toBeUndefined();
+        } finally { d.rendre(); }
+    });
+
+    it('pas d\'emplacement, ou écran étroit ⇒ il reste dans la page sans rien tenter', () => {
+        for (const d of [doubleCaisse(null), doubleCaisse({ scrollWidth: 100, clientWidth: 900 }, false)]) {
+            try {
+                d.vm.evaluerRuban();
+                d.vider();
+                expect(d.vm.rubanDansEntete).toBe(false);
+                expect(d.vm.cibleRuban).toBeNull();
+                expect(d.corps.attributs['data-caisse-ruban']).toBeUndefined();
+            } finally { d.rendre(); }
+        }
+    });
+
+    it('un bouton qui apparaît après coup fait redescendre le ruban (vérification seule, sans nouvel essai)', () => {
+        const emplacement = { scrollWidth: 800, clientWidth: 900 };
+        const d = doubleCaisse(emplacement);
+        try {
+            d.vm.evaluerRuban();
+            d.vider();
+            expect(d.vm.rubanDansEntete).toBe(true);
+            emplacement.scrollWidth = 960;
+            d.vm.verifierRubanEntete();
+            expect(d.vm.rubanDansEntete).toBe(false);
+            // Une fois dans la page, la vérification ne le remonte pas : pas de va-et-vient.
+            emplacement.scrollWidth = 800;
+            d.vm.verifierRubanEntete();
+            expect(d.vm.rubanDansEntete).toBe(false);
+        } finally { d.rendre(); }
+    });
+
+    it('dans la barre, le ruban ne passe jamais à la ligne et la langue lui laisse la place', () => {
+        expect(stylesCaisse).toMatch(/\.caisse-ruban-entete \.pos-v5-operator-bar \{[\s\S]*?container-type: normal;[\s\S]*?flex-wrap: nowrap;/);
+        expect(stylesApp).toMatch(/\.caisse-ruban-entete \{ display: flex; align-items: center; flex: 1 1 0%; min-width: 0; overflow: hidden \}/);
+        expect(stylesApp).toMatch(/body\[data-caisse-ruban="entete"\] \.db-header-langue,\s*body\[data-caisse-ruban="entete"\] \.db-header-lien-caisse \{ display: none \}/);
+        expect(barreDuHaut).toContain('db-header-langue');
+        expect(barreDuHaut.match(/db-header-lien-caisse w-9/g).length).toBe(2);
+    });
+
+    it('la caisse qui se ferme rend la barre du haut aux autres pages', () => {
+        const fermeture = caisse.slice(caisse.indexOf('beforeUnmount() {'), caisse.indexOf('beforeUnmount() {') + 900);
+        expect(fermeture).toContain("document.body.removeAttribute('data-caisse-ruban')");
+        expect(fermeture).toContain('this._rubanObservateur.disconnect()');
     });
 });

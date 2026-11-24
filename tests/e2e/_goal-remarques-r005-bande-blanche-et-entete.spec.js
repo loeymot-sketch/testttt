@@ -46,6 +46,8 @@ const LARGEURS_ENTETE = [
 // 1280×720, 126 px à 1920×1080) est devenu un RUBAN d'une ligne. L'ancienne mesure (« le titre ne chevauche pas
 // les boutons ») n'a plus d'objet : le titre n'est plus affiché. La mesure qui la remplace : à chaque largeur
 // réelle, tous les boutons du ruban sont sur UNE ligne, entièrement dans la fenêtre, et aucun n'en recouvre un autre.
+// Dès 1280 px le ruban est MONTÉ dans la barre du haut (entre le logo et le compte) : il ne coûte plus aucune ligne
+// à la caisse, et la barre garde sa hauteur. Sur un vieux poste 1024×768 il reste dans la page, sans rien cacher.
 test('Ruban de la caisse — tous les boutons sur une ligne, visibles, sans chevauchement', async ({ page }) => {
     await loginAsPosOperator(page);
     const rapport = [];
@@ -69,7 +71,15 @@ test('Ruban de la caisse — tous les boutons sur une ligne, visibles, sans chev
             }
             const titre = document.querySelector('.pos-ruban__titre');
             const rt = titre ? titre.getBoundingClientRect() : null;
+            const barre = document.querySelector('.db-header');
+            const grille = document.querySelector('[data-testid="pos-category-grid"], .pos-menu-products-region');
             return {
+                place: ruban.dataset.rubanPlace,
+                dansBarre: !!ruban.closest('.db-header'),
+                rubans: document.querySelectorAll('[data-testid="pos-ruban"]').length,
+                hauteurBarre: barre ? Math.round(barre.getBoundingClientRect().height) : null,
+                langueVisible: !!(document.querySelector('.db-header-langue') && document.querySelector('.db-header-langue').offsetParent),
+                hautGrille: grille ? Math.round(grille.getBoundingClientRect().top) : null,
                 hauteurRuban: Math.round(ruban.getBoundingClientRect().height),
                 nombreBoutons: boutons.length,
                 lignes,
@@ -82,7 +92,7 @@ test('Ruban de la caisse — tous les boutons sur une ligne, visibles, sans chev
         });
         rapport.push({ taille: t.nom, ...m });
         await page.screenshot({ path: path.join(OUT, `entete-${PHASE}-${t.nom}.png`) });
-        console.log('RUBAN', PHASE, t.nom, 'hauteur', m.hauteurRuban, 'boutons', m.nombreBoutons, 'lignes', m.lignes, 'hors fenêtre', m.horsFenetre.length, 'chevauchements', m.chevauchements.length);
+        console.log('RUBAN', PHASE, t.nom, 'place', m.place, 'barre', m.hauteurBarre, 'grille à', m.hautGrille, 'hauteur', m.hauteurRuban, 'boutons', m.nombreBoutons, 'lignes', m.lignes, 'hors fenêtre', m.horsFenetre.length, 'chevauchements', m.chevauchements.length);
     }
     fs.writeFileSync(path.join(OUT, `entete-mesures-${PHASE}.json`), JSON.stringify(rapport, null, 2));
     if (PHASE === 'apres') {
@@ -96,7 +106,40 @@ test('Ruban de la caisse — tous les boutons sur une ligne, visibles, sans chev
             expect(m.plusPetitBouton, `${m.taille} : boutons assez hauts pour le doigt`).toBeGreaterThanOrEqual(40);
             expect(m.titrePresent, `${m.taille} : le titre reste dans la page pour les lecteurs d'écran`).toBe(true);
             expect(m.titreSurface, `${m.taille} : le titre n'occupe plus de place à l'écran`).toBeLessThanOrEqual(4);
+            // Monté dans la barre du haut : un seul ruban (déplacé, jamais dupliqué), la barre garde sa hauteur
+            // (≤ 58 px à l'écran : le ticket est posé à 64 px CSS, soit 57,6 px), la langue lui laisse la place.
+            expect(m.rubans, `${m.taille} : un seul ruban dans la page`).toBe(1);
+            expect(m.place, `${m.taille} : le ruban est monté dans la barre du haut`).toBe('entete');
+            expect(m.dansBarre, `${m.taille} : le ruban est réellement DANS la barre du haut`).toBe(true);
+            expect(m.hauteurBarre, `${m.taille} : la barre du haut n'a pas grandi`).toBeLessThanOrEqual(58);
+            expect(m.langueVisible, `${m.taille} : le sélecteur de langue laisse la place au ruban`).toBe(false);
         }
+    }
+
+    // Vieux poste 1024×768 : la barre du haut n'a pas la largeur — le ruban reste dans la page, tous ses boutons
+    // visibles (il peut se replier sur deux lignes), et la barre du haut retrouve la langue.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.waitForTimeout(1200);
+    const etroit = await page.evaluate(() => {
+        const ruban = document.querySelector('[data-testid="pos-ruban"]');
+        const boutons = [...ruban.querySelectorAll('.pos-op-cluster__row .pos-v5-btn')].map((e) => e.getBoundingClientRect());
+        return {
+            place: ruban.dataset.rubanPlace,
+            dansBarre: !!ruban.closest('.db-header'),
+            nombreBoutons: boutons.length,
+            horsFenetre: boutons.filter((r) => r.left < 0 || r.right > window.innerWidth).length,
+            langueVisible: !!(document.querySelector('.db-header-langue') && document.querySelector('.db-header-langue').offsetParent),
+            repere: document.body.getAttribute('data-caisse-ruban'),
+        };
+    });
+    console.log('RUBAN', PHASE, '1024x768', JSON.stringify(etroit));
+    if (PHASE === 'apres') {
+        expect(etroit.place, '1024×768 : le ruban reste dans la page').toBe('page');
+        expect(etroit.dansBarre, '1024×768 : le ruban n\'est pas dans la barre du haut').toBe(false);
+        expect(etroit.nombreBoutons, '1024×768 : aucun bouton retiré').toBeGreaterThanOrEqual(10);
+        expect(etroit.horsFenetre, '1024×768 : aucun bouton hors de la fenêtre').toBe(0);
+        expect(etroit.langueVisible, '1024×768 : la barre du haut retrouve la langue').toBe(true);
+        expect(etroit.repere, '1024×768 : repère retiré de <body>').toBeNull();
     }
 });
 

@@ -78,27 +78,6 @@
       aria-atomic="true"
       data-testid="pos-availability-live"
     >{{ availabilityAnnouncement }}</div>
-    <!-- [iter15-mega-fix D-003 2026-05-10] Persistent visible chip listing
-         currently ruptured items in the active branch. Driven by itemsRaw so
-         it survives a page reload (the broadcast-only toast does not). -->
-    <div
-      v-if="availabilityBannerVisible"
-      role="alert"
-      aria-live="polite"
-      class="pos-availability-banner"
-      data-testid="pos-availability-banner"
-      style="margin: 0 2px 6px; padding: 5px 12px; border-radius: 10px; background: #FFF4F4; border: 1px solid #F5BFBF; color: #991B1B; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; line-height: 1.3;"
-    >
-      <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-      <span class="pos-availability-banner__label">{{ availabilityBannerLabel }}</span>
-      <button
-        type="button"
-        class="pos-availability-banner__dismiss"
-        :aria-label="$t('button.close') || 'Fermer'"
-        @click="dismissAvailabilityBanner"
-        style="margin-left: auto; background: transparent; border: 0; color: #991B1B; font-size: 16px; line-height: 1; cursor: pointer;"
-      >&times;</button>
-    </div>
     <ConnectionStatusBanner suppress-transient suppress-session-invalid />
     <LoadingComponent :props="loading" />
 
@@ -114,6 +93,29 @@
     />
 
     <div class="pos-v4-main md:w-[calc(100%-316px)] lg:w-[calc(100%-302px)] xl:w-[calc(100%-376px)]">
+        <!-- [CAISSE COMPACTE 2026-11-24] Ce bandeau vit désormais DANS la colonne de la caisse : hors d'elle il passait
+             sous le ticket, et sa croix de fermeture (poussée à droite) était recouverte — impossible à toucher. -->
+        <!-- [iter15-mega-fix D-003 2026-05-10] Persistent visible chip listing
+             currently ruptured items in the active branch. Driven by itemsRaw so
+             it survives a page reload (the broadcast-only toast does not). -->
+        <div
+          v-if="availabilityBannerVisible"
+          role="alert"
+          aria-live="polite"
+          class="pos-availability-banner"
+          data-testid="pos-availability-banner"
+          style="margin: 0 2px 6px; padding: 5px 12px; border-radius: 10px; background: #FFF4F4; border: 1px solid #F5BFBF; color: #991B1B; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; line-height: 1.3;"
+        >
+          <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+          <span class="pos-availability-banner__label">{{ availabilityBannerLabel }}</span>
+          <button
+            type="button"
+            class="pos-availability-banner__dismiss"
+            :aria-label="$t('button.close') || 'Fermer'"
+            @click="dismissAvailabilityBanner"
+            style="margin-left: auto; background: transparent; border: 0; color: #991B1B; font-size: 16px; line-height: 1; cursor: pointer;"
+          >&times;</button>
+        </div>
         <!--
           [CAISSE COMPACTE 2026-11-24 · propriétaire] « Tout ce qui est en haut ne doit pas prendre beaucoup d'espace —
           deux lignes pour rien. Agrandir au maximum l'espace. »
@@ -123,8 +125,25 @@
           Le bandeau devient UN RUBAN d'une ligne : chaque bouton porte son icône au-dessus de son nom, rien n'est
           retiré, rien n'est caché dans un menu. Le titre reste dans la page pour les lecteurs d'écran ; « Filiale #1 »
           (un seul restaurant) et les intertitres ne sont plus affichés. Mêmes boutons, mêmes @click, mêmes data-testid.
+
+          DEUX PLACES POSSIBLES, UNE SEULE RÈGLE (`support/rubanCaisse.js`) : quand le ruban tient en entier sur une
+          ligne dans la barre du haut (entre le logo et le compte), il y MONTE et ne coûte plus aucune ligne à la
+          caisse ; sinon il reste ici, dans la page, où il peut se replier. `Teleport` déplace le même bloc : mêmes
+          boutons, mêmes écouteurs, aucun doublon. Le bloc n'est plus un `<header role="banner">` : monté dans la
+          barre, il serait une bannière dans une bannière.
+
+          La cible est L'ÉLÉMENT lui-même (`cibleRuban`), jamais un sélecteur : au premier chargement, Vue construit
+          la caisse AVANT que la barre du haut soit attachée au document — un sélecteur ne trouvait rien, et activer
+          le déplacement vers une cible introuvable cassait le rendu de toute la caisse (grille figée sur ses
+          cadres gris, constaté au navigateur). Tant que l'élément n'est pas trouvé, le ruban reste dans la page.
         -->
-        <header class="pos-v5-operator-bar pos-v4-operator-bar pos-ruban" role="banner" data-testid="pos-ruban">
+        <Teleport :to="cibleRuban" :disabled="!rubanDansEntete || !cibleRuban">
+        <div
+            ref="ruban"
+            class="pos-v5-operator-bar pos-v4-operator-bar pos-ruban"
+            data-testid="pos-ruban"
+            :data-ruban-place="rubanDansEntete ? 'entete' : 'page'"
+        >
             <h1 class="pos-v5-operator-bar__title pos-v4-title pos-ruban__titre">Caisse Le Cayenne — Commande rapide</h1>
             <!--
               [POS-V5 HEADER-REORG 2026-07-21] Barre d'actions regroupée en 2
@@ -554,7 +573,8 @@
                   data-testid="pos-quarantine-depth-badge"
                 >⛔ {{ quarantineDepth }}</span>
             </div>
-        </header>
+        </div>
+        </Teleport>
 
         <!--
           [Wave X X2 P-OWNER 2026-05-21] POS main-page shortcut notifications.
@@ -2730,6 +2750,7 @@ import PaymentComponent from "./PaymentComponent.vue";
 import PosDeliveryBoard from "./PosDeliveryBoard.vue";
 import PosLivraisonsPanel from "./PosLivraisonsPanel.vue";
 import { partagerAEncaisser } from "../../../support/filesCaisse";
+import { EMPLACEMENT_RUBAN, ecranAccepteRubanEntete, rubanDeborde } from "../../../support/rubanCaisse";
 import { marquerPreteEnCuisine } from "../../../support/actionsCuisine";
 import * as livraison from "../../../helpers/posLivraison";
 // [Wave X X1 P-OWNER 2026-05-21] Counter-collect SSOT sibling modal.
@@ -2899,6 +2920,11 @@ export default {
         return {
             // [FINITION 2026-11-04] Lignes du ticket entièrement sous le bas visible du corps (pastille « ↓ N lignes »).
             lignesCacheesBas: 0,
+            // [CAISSE COMPACTE 2026-11-24] Le ruban est-il monté dans la barre du haut ? Faux par défaut : il est
+            // rendu dans la page tant qu'on n'a pas MESURÉ qu'il tient dans la barre (cf. evaluerRuban).
+            rubanDansEntete: false,
+            // L'emplacement de la barre du haut, une fois TROUVÉ dans le document (null tant qu'il ne l'est pas).
+            cibleRuban: null,
             loading: {
                 isActive: false,
             },
@@ -3538,6 +3564,22 @@ export default {
          * [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] « Les commandes à encaisser de la borne séparément, les autres (téléphone)
          * à part. » Même file serveur ; rangement par `support/filesCaisse.js` (même règle « borne » que CounterCollectQueue).
          */
+        /**
+         * [CAISSE COMPACTE 2026-11-24] Empreinte des boutons FACULTATIFS du ruban. Quand elle change, le ruban a
+         * changé de largeur : on retente de le monter dans la barre du haut (il a pu maigrir), le ResizeObserver
+         * se chargeant du cas inverse.
+         */
+        signatureRuban: function () {
+            return [
+                this.kioskCashOrders.length > 0,
+                this.lowStockCount > 0,
+                !!this.canToggleAvailability,
+                this.customerDisplayState && this.customerDisplayState.status !== 'unsupported',
+                !!this.dineInEnabled,
+                this.queueDepth > 0,
+                this.quarantineDepth > 0,
+            ].join('|');
+        },
         groupesAEncaisser: function () {
             const { borne, autres } = partagerAEncaisser(this.kioskCashOrders);
             return [
@@ -3962,6 +4004,12 @@ export default {
     },
     beforeUnmount() {
         window.removeEventListener('resize', this._ticketSurRedimension);
+        // [CAISSE COMPACTE 2026-11-24] Le ruban quitte la barre du haut avec la caisse : la langue et le lien
+        // « caisse » de la barre reviennent sur les autres pages.
+        window.removeEventListener('resize', this._rubanSurRedimension);
+        clearTimeout(this._rubanEssai);
+        if (this._rubanObservateur) this._rubanObservateur.disconnect();
+        if (document.body) document.body.removeAttribute('data-caisse-ruban');
         if (this._ticketObservateur) this._ticketObservateur.disconnect();
         clearTimeout(this._ticketRecompte);
         // [CAISSE-ZOOM 2026-06-25] Retire le zoom caisse pour ne pas rétrécir les
@@ -4079,6 +4127,21 @@ export default {
         // un ResizeObserver sur le corps lui-même, la fenêtre restant le secours.
         this._ticketSurRedimension = () => this.mesurerLignesCachees();
         window.addEventListener('resize', this._ticketSurRedimension, { passive: true });
+        // [CAISSE COMPACTE 2026-11-24] Le ruban monte dans la barre du haut s'il y tient. La fenêtre qui change
+        // de taille relance l'essai ; un ResizeObserver sur le ruban le fait redescendre s'il grandit (bouton
+        // « À encaisser » ou « Stock faible » qui apparaît, permissions chargées après le montage).
+        this._rubanSurRedimension = () => {
+            clearTimeout(this._rubanEssai);
+            this._rubanEssai = setTimeout(() => this.evaluerRuban(), 120);
+        };
+        window.addEventListener('resize', this._rubanSurRedimension, { passive: true });
+        this.$nextTick(() => {
+            this.evaluerRuban();
+            if (typeof ResizeObserver === 'function' && this.$refs.ruban) {
+                this._rubanObservateur = new ResizeObserver(() => this.verifierRubanEntete());
+                this._rubanObservateur.observe(this.$refs.ruban);
+            }
+        });
         this.$nextTick(() => {
             this.mesurerLignesCachees();
             if (typeof ResizeObserver === 'function' && this.$refs.ticketCorps) {
@@ -4311,6 +4374,40 @@ export default {
          * Mesure en offsetTop/offsetHeight/scrollTop/clientHeight — toutes dans le repère de l'élément,
          * donc justes sous le zoom caisse 0.9 (des getBoundingClientRect mêlés à scrollTop ne le seraient pas).
          */
+        /**
+         * [CAISSE COMPACTE 2026-11-24 · propriétaire « agrandir au maximum l'espace »]
+         * Tente de monter le ruban dans la barre du haut. Deux temps, tous deux avant le prochain affichage (aucun
+         * clignotement) : on le monte, puis on MESURE ; s'il déborde de son emplacement, il redescend dans la page.
+         * Appelé au montage, au redimensionnement de la fenêtre et quand la liste des boutons change.
+         */
+        evaluerRuban() {
+            if (this._destroyed) return;
+            const emplacement = document.getElementById(EMPLACEMENT_RUBAN);
+            if (!emplacement || !ecranAccepteRubanEntete(window)) {
+                this.poserRuban(false);
+                return;
+            }
+            this.cibleRuban = emplacement;
+            this.poserRuban(true);
+            this.$nextTick(() => this.verifierRubanEntete());
+        },
+        /** Ruban dans la barre : s'il ne tient plus (bouton apparu, police chargée, fenêtre rétrécie), il redescend. */
+        verifierRubanEntete() {
+            if (this._destroyed || !this.rubanDansEntete) return;
+            if (rubanDeborde(this.cibleRuban)) {
+                this.poserRuban(false);
+            }
+        },
+        /** Pose l'état ET le repère sur <body> (il masque la langue et le lien « caisse » de la barre). */
+        poserRuban(dansEntete) {
+            this.rubanDansEntete = !!dansEntete;
+            if (!document.body) return;
+            if (dansEntete) {
+                document.body.setAttribute('data-caisse-ruban', 'entete');
+            } else {
+                document.body.removeAttribute('data-caisse-ruban');
+            }
+        },
         mesurerLignesCachees() {
             const corps = this.$refs.ticketCorps;
             if (!corps) { this.lignesCacheesBas = 0; return; }
@@ -8496,6 +8593,9 @@ export default {
          * suffi à faire boucler Vue à l'infini. Le garde-fou « Maximum recursive updates »
          * de Vue est compilé HORS du build de production : l'onglet aurait figé sans message.
          */
+        signatureRuban() {
+            this.$nextTick(() => this.evaluerRuban());
+        },
         cartTotalQuantity(newCount, oldCount) {
             // [POS-V5 WAVE 3] Ne se déclenche QUE si la quantité totale a augmenté
             // (pas sur retrait ni sur édition). Auto-reset après 320 ms (pos-v5-bump).
