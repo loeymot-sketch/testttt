@@ -44,6 +44,9 @@ export default {
   },
   mounted() {
     this.closeSidebar();
+    // [MUR COMPACT 2026-11-24] Repère de route (même principe que `kds-tablette`) : sur le mur tourné vers la salle,
+    // la pastille « Connecté » destinée à l'équipe se réduit à un point tant que tout va bien (règle dans app.css).
+    try { document.documentElement.classList.add('mur-statut'); } catch (_) { /* noop */ }
   },
   methods: {
     openSidebar: function () {
@@ -63,6 +66,7 @@ export default {
   },
   beforeUnmount() {
     this.openSidebar();
+    try { document.documentElement.classList.remove('mur-statut'); } catch (_) { /* noop */ }
 
   },
 };

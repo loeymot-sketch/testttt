@@ -41,18 +41,29 @@
     - Auto-scroll: items.length > 8 toggles `.oss-autoscroll` (pure-CSS keyframe loop, no JS RAF
       to avoid fighting transition-group on enter/leave).
   -->
+  <!--
+    [MUR COMPACT 2026-11-24 · propriétaire « agrandir au maximum l'espace »] Mesuré à 1920×1080 :
+      · la zone des numéros faisait toute la hauteur de l'écran SOUS un titre de 60 px (`h-full`) : elle descendait
+        à 1140 px, les 60 derniers pixels — le bas de la liste — étaient coupés ;
+      · les numéros s'empilaient sur UNE colonne de ~215 px dans un panneau de 952 px : une dizaine visibles, puis
+        défilement automatique dès le 9ᵉ.
+    Chaque panneau est maintenant une colonne souple (titre + zone qui prend le reste, rien de coupé) et les numéros
+    se rangent sur autant de colonnes que la largeur en offre (3 sur une télé 1920) : une trentaine de numéros
+    lisibles sans défilement. Le défilement automatique ne démarre que lorsque la zone est réellement pleine
+    (capacité MESURÉE, plus le seuil fixe de 8). Taille des numéros inchangée (56 px, lisible à 3 m).
+  -->
   <div
-    class="col-span-1 customer-screen db-card rounded-[10px] h-screen md:h-[100dvh] overflow-hidden"
+    class="col-span-1 customer-screen db-card rounded-[10px] h-screen md:h-[100dvh] overflow-hidden oss-colonne"
     role="region"
     :aria-label="$t('label.preparing')"
   >
     <h3 class="oss-column-header text-[40px] font-bold text-white p-4 pb-3 bg-[#B0004D] mb-2 rounded-t-[10px] text-center tracking-wide">
       {{ $t("label.preparing") }}
     </h3>
-    <div class="content-wrapper p-3 overflow-hidden thin-scrolling h-full">
+    <div ref="zoneNumeros" class="content-wrapper p-3 overflow-hidden thin-scrolling oss-zone" data-testid="oss-zone-preparing">
       <transition-group name="oss-slide" tag="ul"
-        :class="['oss-order-list', preparingItems.length > 8 ? 'oss-autoscroll' : '',
-                 '[&_li]:mb-8 [&_li]:text-[56px] [&_li]:font-extrabold [&_li]:leading-[1.1] w-full text-center text-[#1F1F39] mb-20']">
+        :class="['oss-order-list', preparingItems.length > capaciteColonne ? 'oss-autoscroll' : '',
+                 '[&_li]:mb-8 [&_li]:text-[56px] [&_li]:font-extrabold [&_li]:leading-[1.1] w-full text-center text-[#1F1F39]']">
         <li v-for="item in preparingItems" :key="item.id"
           class="oss-order-number"
           :class="item.queue_number ? 'text-[#991B1B]' : 'text-[#1F1F39]'">
@@ -69,20 +80,20 @@
   </div>
 
   <!-- Colonne PRÊT -->
-  <div class="col-span-1 customer-screen db-card rounded-[10px] h-screen md:h-[100dvh] overflow-hidden"
+  <div class="col-span-1 customer-screen db-card rounded-[10px] h-screen md:h-[100dvh] overflow-hidden oss-colonne"
     :class="newReadyFlash ? 'oss-ready-flash' : ''"
     role="region"
     :aria-label="$t('label.ready')">
     <h3 class="oss-column-header text-[40px] font-bold text-[#1F1F39] p-4 pb-3 bg-[#1AB759] mb-2 rounded-t-[10px] text-center tracking-wide">
       {{ $t("label.ready") }}
     </h3>
-    <div class="content-wrapper p-3 overflow-hidden thin-scrolling h-full">
+    <div class="content-wrapper p-3 overflow-hidden thin-scrolling oss-zone" data-testid="oss-zone-ready">
       <transition-group name="oss-pop" tag="ul"
         role="status"
         aria-live="polite"
         :aria-label="$t('label.ready')"
-        :class="['oss-order-list', preparedItems.length > 8 ? 'oss-autoscroll' : '',
-                 '[&_li]:mb-8 [&_li]:text-[56px] [&_li]:font-extrabold [&_li]:leading-[1.1] w-full text-center text-[#1F1F39] mb-20']">
+        :class="['oss-order-list', preparedItems.length > capaciteColonne ? 'oss-autoscroll' : '',
+                 '[&_li]:mb-8 [&_li]:text-[56px] [&_li]:font-extrabold [&_li]:leading-[1.1] w-full text-center text-[#1F1F39]']">
         <li v-for="item in preparedItems" :key="item.id"
           class="oss-order-number text-[#0E7C3A] font-extrabold"
           :class="newReadyIds.has(item.id) ? 'oss-new-ready oss-pulse-ready' : ''">
@@ -112,6 +123,7 @@ import ossSyncService from "../../../services/OssSyncService";
 // [OWNER 2026-08-19] Rythme de la sonnerie — partagé avec la caisse, le suivi commandes et
 // l'écran cuisine, pour que les quatre surfaces ne puissent pas diverger.
 import { creerSequenceurDeSonnerie } from "../../../helpers/orderArrivalChime";
+import { capaciteMur } from "../../../support/murStatut";
 
 export default {
   name: "PreparingAndReadyComponent",
@@ -119,6 +131,9 @@ export default {
   data() {
     return {
       loading: { isActive: false },
+      // [MUR COMPACT 2026-11-24] Nombre de numéros qu'un panneau affiche sans défiler (colonnes × rangées), mesuré
+      // sur la zone réelle. 8 tant que rien n'est mesurable : l'ancien seuil fixe, jamais moins bien qu'avant.
+      capaciteColonne: 8,
       preparedItems: [],
       preparingItems: [],
       enums: { orderStatusEnum },
@@ -196,8 +211,21 @@ export default {
       if (document.visibilityState === 'visible') this._acquireWakeLock();
     };
     try { document.addEventListener('visibilitychange', this._onVisibilityChange); } catch (_) { /* noop */ }
+    // [MUR COMPACT 2026-11-24] Capacité d'un panneau (colonnes × rangées), mesurée sur la zone réelle et remesurée
+    // si la télé change de taille : le défilement automatique ne démarre que quand la zone est vraiment pleine.
+    this._mesurerCapacite = () => this.mesurerCapacite();
+    try { window.addEventListener('resize', this._mesurerCapacite, { passive: true }); } catch (_) { /* noop */ }
+    this.$nextTick(() => {
+      this.mesurerCapacite();
+      if (typeof ResizeObserver === 'function' && this.$refs.zoneNumeros) {
+        this._capaciteObservateur = new ResizeObserver(() => this.mesurerCapacite());
+        this._capaciteObservateur.observe(this.$refs.zoneNumeros);
+      }
+    });
   },
   beforeUnmount() {
+    try { window.removeEventListener('resize', this._mesurerCapacite); } catch (_) { /* noop */ }
+    if (this._capaciteObservateur) { try { this._capaciteObservateur.disconnect(); } catch (_) { /* noop */ } }
     window.removeEventListener('realtime-order-update', this.list);
     this.unsubscribeEcho();
     this._unbindWsService();
@@ -229,6 +257,12 @@ export default {
     this._releaseWakeLock();
   },
   methods: {
+    /** [MUR COMPACT 2026-11-24] Les deux panneaux ont la même taille : on mesure l'un, la règle vaut pour les deux. */
+    mesurerCapacite() {
+      const zone = this.$refs.zoneNumeros;
+      if (!zone) return;
+      this.capaciteColonne = capaciteMur(zone.clientWidth, zone.clientHeight);
+    },
     authBranchId() {
       const candidates = [
         this.$store.getters['auth/authBranchId'],
@@ -611,8 +645,23 @@ export default {
    when the column drops below the threshold the class is removed and the
    list snaps back to translateY(0) cleanly. Limit applies to either column
    independently. */
+/* [MUR COMPACT 2026-11-24] Panneau = titre + zone qui prend le reste : plus rien de coupé en bas. */
+.oss-colonne {
+  display: flex;
+  flex-direction: column;
+}
+.oss-zone {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+/* Les numéros se rangent sur autant de colonnes que la largeur en offre (`auto-fit` : un numéro seul reste centré
+   sur toute la largeur, deux numéros occupent deux colonnes, etc.). 270 px = « N°A0043 » en 56 px gras. */
 .oss-order-list {
   will-change: transform;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  justify-items: center;
+  column-gap: 12px;
 }
 .oss-autoscroll {
   animation: oss-scroll-loop 30s linear infinite;
