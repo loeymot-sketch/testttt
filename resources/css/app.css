@@ -331,6 +331,14 @@ body { @apply text-base font-normal font-rubik scroll-smooth text-paragraph bg-w
        affichés 648 → 72 px blancs à 720, 77 à 768, 108 à 1080 (10 % de l'écran). On divise par le facteur
        publié dans `--caisse-zoom` ; hors caisse la variable n'existe pas (repli 1 → aucun changement). */
     body[data-caisse-zoom] .db-main { height: calc(100vh / var(--caisse-zoom, 1)) }
+    /* [CAISSE COMPACTE 2026-11-24 · propriétaire « agrandir au maximum l'espace »] Même défaut que celui corrigé
+       sur l'écran cuisine (KDS-BARRE-UNIQUE) : le padding haut générique réserve 84 px pour un en-tête qui n'en
+       mesure que 59 — 25 px de vide entre la barre du logo et la caisse. Le contenu démarre à 64 px, au niveau
+       du haut du ticket (`md:top-[64px]`). Limité à la caisse (attribut posé par caisseZoom.js) et aux écrans
+       larges : sous 1024 px les paliers `xh:` / mobile gardent leurs marges. */
+    @media (min-width: 1024px) {
+        body[data-caisse-zoom] .db-main { padding-top: 64px }
+    }
     /* [KDS-A-01 2026-07-06] Route-scoped (classe posée/retirée par KitchenDisplaySystemComponent
        mounted/beforeUnmount, même pattern que `.expand`) : db-main est display:block, donc le
        `flex:1` de .kds-v2 était inerte → la grille prenait la hauteur de son contenu (~514px)

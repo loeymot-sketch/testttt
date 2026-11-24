@@ -60,111 +60,115 @@
 }
 
 /* =============================================================================
-   2. OPERATOR BAR — bandeau hero "warm" (vs ancien gradient noir-bordeaux)
+   2. RUBAN DE LA CAISSE — une seule ligne (ancien bandeau « Commande rapide »)
+   -----------------------------------------------------------------------------
+   [CAISSE COMPACTE 2026-11-24 · propriétaire] « Deux lignes pour rien : agrandir au maximum l'espace. »
+   Mesuré avant, zoom caisse 0,9 compris : 252 px de haut à 1280×720, 209 px à 1366×768, 126 px à 1920×1080.
+   Après : un ruban d'une ligne. Chaque bouton porte son icône AU-DESSUS de son nom : 12 à 14 boutons tiennent
+   dans la largeur d'un écran 1280, sans rien cacher dans un menu, et la cible tactile gagne en hauteur.
+   Les règles portent trois classes : elles doivent l'emporter sur le style « scoped » de PosV5Button.
+   Si la largeur manque quand même (deux boutons facultatifs + petit écran), le ruban passe à la ligne :
+   un bouton ne disparaît jamais.
    ============================================================================= */
 
 .pos-v5-operator-bar {
-    display: grid;
-    /* [R-005 2026-10-04] Mesuré : de 1440 à 1920 px de large, la colonne du titre tombait à 0 px (colonne
-       d'actions en `auto` = toute la rangée de boutons sur une ligne) et « Commande rapide » se repliait
-       sur 2+ lignes PAR-DESSUS les boutons. La colonne de marque garde au moins 270 px (couronne 44 +
-       espace 12 + « Commande rapide » ≈ 195 px CSS sur une ligne) ; la colonne d'actions peut rétrécir
-       (`minmax(0, auto)`) et ses boutons passent à la ligne (`flex-wrap`) dans l'espace restant.
-       ≤1439 px : inchangé, le media query plus bas empile. */
-    grid-template-columns: minmax(270px, 1fr) minmax(0, auto);
+    container-type: inline-size;
+    container-name: ruban;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--pos-v5-space-5);
-    padding: var(--pos-v5-space-3) var(--pos-v5-space-5);
-    margin-bottom: var(--pos-v5-space-3);
+    gap: 4px 8px;
+    padding: 4px 8px;
+    margin-bottom: 6px;
     background: var(--pos-v5-bg-panel);
     border: 1px solid var(--pos-v5-border);
     border-left: 4px solid var(--pos-v5-brand-red);
-    border-radius: var(--pos-v5-radius-lg);
-    box-shadow: var(--pos-v5-shadow-md);
-    min-height: 80px;
-}
-
-.pos-v5-operator-bar__brand {
-    display: flex;
-    align-items: center;
-    gap: var(--pos-v5-space-3);
-    min-width: 0;
-}
-
-.pos-v5-operator-bar__crown {
-    width: 44px;
-    height: 44px;
     border-radius: var(--pos-v5-radius-md);
-    background: linear-gradient(135deg, var(--pos-v5-brand-red), var(--pos-v5-brand-red-dark));
-    color: var(--pos-v5-ink-on-red);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 22px;
-    box-shadow: var(--pos-v5-shadow-cta-soft);
-    flex-shrink: 0;
+    box-shadow: var(--pos-v5-shadow-sm);
+    min-height: 0;
 }
 
-.pos-v5-operator-bar__identity {
-    min-width: 0;
-}
-
-.pos-v5-operator-bar__eyebrow {
-    margin: 0;
-    font-size: var(--pos-v5-text-eyebrow);
-    font-weight: var(--pos-v5-weight-bold);
-    letter-spacing: var(--pos-v5-tracking-caps);
-    text-transform: uppercase;
-    color: var(--pos-v5-ink-soft);
-    line-height: 1;
-}
-
-.pos-v5-operator-bar__title {
-    margin: 4px 0 6px;
-    font-size: var(--pos-v5-text-h4);
-    line-height: var(--pos-v5-leading-tight);
-    font-weight: var(--pos-v5-weight-extrabold);
-    letter-spacing: var(--pos-v5-tracking-tight);
-    color: var(--pos-v5-ink);
-}
-
-.pos-v5-operator-bar__live {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--pos-v5-space-2);
+/* Le titre de la page reste lu par les lecteurs d'écran ; il n'occupe plus de place à l'écran. */
+.pos-ruban__titre {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }
 
 .pos-v5-operator-bar__actions {
     display: flex;
-    flex-shrink: 0;
+    flex: 0 1 auto;
     flex-wrap: wrap;
+    align-items: stretch;
+    gap: 4px 6px;
+    min-width: 0;
+}
+
+/* État du poste (articles du ticket, files hors ligne), poussé au bout du ruban. */
+.pos-v5-operator-bar__live {
+    display: flex;
+    flex-wrap: nowrap;
     align-items: center;
-    justify-content: flex-end;
-    gap: var(--pos-v5-space-2);
+    gap: 6px;
+    margin-left: auto;
 }
 
-/* [S2 2026-07-29] ≤1439px : le POS main (100% - 376px de panier) ne laisse plus
-   assez de place aux 2 clusters d'actions à côté du brand — la colonne
-   minmax(0,1fr) collapse à 0 et les titres se superposent (repro 1280×800).
-   On empile comme en mobile. */
-@media (max-width: 1439px) {
-    .pos-v5-operator-bar {
-        grid-template-columns: 1fr;
-    }
-    .pos-v5-operator-bar__actions {
-        width: 100%;
-        justify-content: flex-start;
-    }
+/* Un bouton du ruban : icône au-dessus, nom dessous, pastille de compte à droite de l'icône. */
+.pos-ruban .pos-op-cluster__row .pos-v5-btn {
+    display: inline-grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    justify-items: center;
+    align-content: center;
+    column-gap: 3px;
+    row-gap: 3px;
+    min-width: 50px;
+    min-height: 46px;
+    padding: 4px 6px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.1;
+    white-space: nowrap;
+}
+.pos-ruban .pos-op-cluster__row .pos-v5-btn__icon {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    font-size: 18px;
+}
+.pos-ruban .pos-op-cluster__row .pos-v5-btn:has(.pos-v5-btn__badge) .pos-v5-btn__icon {
+    grid-column: 1;
+}
+.pos-ruban .pos-op-cluster__row .pos-v5-btn__badge {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 18px;
+    height: 18px;
+    margin-left: 0;
+    padding: 0 5px;
+    font-size: 11px;
+}
+.pos-ruban .pos-op-cluster__row .pos-v5-btn__label {
+    grid-column: 1 / -1;
+    grid-row: 2;
 }
 
-@media (max-width: 767px) {
-    .pos-v5-operator-bar {
-        grid-template-columns: 1fr;
-        gap: var(--pos-v5-space-3);
+/* Nom court par défaut (« Suivi », « Tiroir »…) ; le nom complet dès que le ruban a la place. */
+.pos-ruban__lib--long {
+    display: none;
+}
+@container ruban (min-width: 1180px) {
+    .pos-ruban__lib--court {
+        display: none;
     }
-    .pos-v5-operator-bar__actions {
-        width: 100%;
-        justify-content: flex-start;
+    .pos-ruban__lib--long {
+        display: inline;
     }
 }
 

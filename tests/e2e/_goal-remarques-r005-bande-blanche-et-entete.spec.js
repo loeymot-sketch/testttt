@@ -9,8 +9,8 @@
  * perdu. Après : 11 px aux trois tailles (la marge basse voulue, égale à la marge droite).
  *
  * TROUVAILLE DE LA MÊME MESURE : de 1440 à 1920 px de large, la colonne du titre de l'en-tête tombait à
- * 0 px et « Commande rapide » chevauchait les boutons (le correctif de juillet « ≤1439 px : on empile »
- * ne couvre pas ces largeurs). Après : colonne de 193 px, titre sur une ligne, boutons passés à la ligne.
+ * 0 px et « Commande rapide » chevauchait les boutons. Depuis le 2026-11-24 le bandeau est un ruban d'une
+ * ligne sans titre affiché : le premier test mesure désormais ce ruban (une ligne, rien de caché).
  *
  * Sentinelle : rejouer avec `R005_PHASE=avant` sur un arbre d'avant-correctif pour re-prouver qu'elle mord.
  */
@@ -32,10 +32,7 @@ const TAILLES = [
     { nom: '1920x1080', width: 1920, height: 1080 },
 ];
 
-// Trouvaille de la mesure R-005 (capture 1920×1080) : l'en-tête « Caisse Le Cayenne / Commande rapide »
-// se réduisait à une colonne de ~40 px et chevauchait la rangée de boutons. Le correctif de juillet
-// (« ≤1439 px : on empile ») ne couvre pas les écrans plus larges, où la colonne d'actions en largeur
-// `auto` prend toute la rangée.
+// Largeurs réelles d'écran de caisse auxquelles le ruban est mesuré.
 const LARGEURS_ENTETE = [
     { nom: '1280x800', width: 1280, height: 800 },
     { nom: '1440x900', width: 1440, height: 900 },
@@ -44,31 +41,61 @@ const LARGEURS_ENTETE = [
     { nom: '1920x1080', width: 1920, height: 1080 },
 ];
 
-test('En-tête de la caisse — le titre ne chevauche jamais la rangée de boutons', async ({ page }) => {
+// [CAISSE COMPACTE 2026-11-24 · propriétaire « deux lignes pour rien : agrandir au maximum l'espace »]
+// Le bandeau « Caisse Le Cayenne / Commande rapide » (couronne, titre, deux rangées de boutons : 252 px de haut à
+// 1280×720, 126 px à 1920×1080) est devenu un RUBAN d'une ligne. L'ancienne mesure (« le titre ne chevauche pas
+// les boutons ») n'a plus d'objet : le titre n'est plus affiché. La mesure qui la remplace : à chaque largeur
+// réelle, tous les boutons du ruban sont sur UNE ligne, entièrement dans la fenêtre, et aucun n'en recouvre un autre.
+test('Ruban de la caisse — tous les boutons sur une ligne, visibles, sans chevauchement', async ({ page }) => {
     await loginAsPosOperator(page);
     const rapport = [];
     for (const t of LARGEURS_ENTETE) {
         await page.setViewportSize({ width: t.width, height: t.height });
         await page.waitForTimeout(1200);
         const m = await page.evaluate(() => {
-            const rect = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), r: Math.round(r.right), b: Math.round(r.bottom) }; };
-            const identite = rect('.pos-v5-operator-bar__identity');
-            const actions = rect('.pos-v5-operator-bar__actions');
-            const titre = document.querySelector('.pos-v5-operator-bar__title');
-            const lignesTitre = titre ? Math.round(titre.getBoundingClientRect().height / parseFloat(getComputedStyle(titre).lineHeight)) : null;
-            const chevauche = !!(identite && actions) && identite.x < actions.r && identite.r > actions.x && identite.y < actions.b && identite.b > actions.y;
-            return { identite, actions, lignesTitre, chevauche };
+            const ruban = document.querySelector('[data-testid="pos-ruban"]');
+            const boutons = [...ruban.querySelectorAll('.pos-op-cluster__row .pos-v5-btn')].map((e) => {
+                const r = e.getBoundingClientRect();
+                return { nom: (e.getAttribute('data-testid') || e.textContent.trim()).slice(0, 40), x: Math.round(r.left), y: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) };
+            });
+            const lignes = [...new Set(boutons.map((b) => b.y))].length;
+            const horsFenetre = boutons.filter((b) => b.x < 0 || b.r > window.innerWidth || b.y < 0 || b.b > window.innerHeight).map((b) => b.nom);
+            const chevauchements = [];
+            for (let i = 0; i < boutons.length; i++) {
+                for (let j = i + 1; j < boutons.length; j++) {
+                    const a = boutons[i]; const c = boutons[j];
+                    if (a.x < c.r && a.r > c.x && a.y < c.b && a.b > c.y) chevauchements.push(`${a.nom} / ${c.nom}`);
+                }
+            }
+            const titre = document.querySelector('.pos-ruban__titre');
+            const rt = titre ? titre.getBoundingClientRect() : null;
+            return {
+                hauteurRuban: Math.round(ruban.getBoundingClientRect().height),
+                nombreBoutons: boutons.length,
+                lignes,
+                horsFenetre,
+                chevauchements,
+                plusPetitBouton: boutons.reduce((min, b) => Math.min(min, b.h), Infinity),
+                titrePresent: !!titre && /Commande rapide/.test(titre.textContent),
+                titreSurface: rt ? Math.round(rt.width * rt.height) : null,
+            };
         });
         rapport.push({ taille: t.nom, ...m });
         await page.screenshot({ path: path.join(OUT, `entete-${PHASE}-${t.nom}.png`) });
-        console.log('ENTETE', PHASE, t.nom, 'identite.w', m.identite && m.identite.w, 'lignesTitre', m.lignesTitre, 'chevauche', m.chevauche);
+        console.log('RUBAN', PHASE, t.nom, 'hauteur', m.hauteurRuban, 'boutons', m.nombreBoutons, 'lignes', m.lignes, 'hors fenêtre', m.horsFenetre.length, 'chevauchements', m.chevauchements.length);
     }
     fs.writeFileSync(path.join(OUT, `entete-mesures-${PHASE}.json`), JSON.stringify(rapport, null, 2));
     if (PHASE === 'apres') {
         for (const m of rapport) {
-            expect(m.chevauche, `${m.taille} : le titre ne chevauche pas les boutons`).toBe(false);
-            expect(m.identite.w, `${m.taille} : la colonne du titre garde de la place`).toBeGreaterThanOrEqual(150);
-            expect(m.lignesTitre, `${m.taille} : « Commande rapide » tient sur une ligne`).toBe(1);
+            expect(m.nombreBoutons, `${m.taille} : aucun bouton retiré du ruban`).toBeGreaterThanOrEqual(10);
+            expect(m.lignes, `${m.taille} : les boutons tiennent sur une seule ligne`).toBe(1);
+            expect(m.horsFenetre, `${m.taille} : aucun bouton hors de la fenêtre`).toEqual([]);
+            expect(m.chevauchements, `${m.taille} : aucun bouton n'en recouvre un autre`).toEqual([]);
+            expect(m.hauteurRuban, `${m.taille} : le ruban ne dépasse pas une ligne (64 px)`).toBeLessThanOrEqual(64);
+            // Cible tactile : au moins 40 px de haut à l'écran (zoom caisse 0,9 compris).
+            expect(m.plusPetitBouton, `${m.taille} : boutons assez hauts pour le doigt`).toBeGreaterThanOrEqual(40);
+            expect(m.titrePresent, `${m.taille} : le titre reste dans la page pour les lecteurs d'écran`).toBe(true);
+            expect(m.titreSurface, `${m.taille} : le titre n'occupe plus de place à l'écran`).toBeLessThanOrEqual(4);
         }
     }
 });

@@ -87,7 +87,7 @@
       aria-live="polite"
       class="pos-availability-banner"
       data-testid="pos-availability-banner"
-      style="margin: 8px 12px; padding: 10px 14px; border-radius: 10px; background: #FFF4F4; border: 1px solid #F5BFBF; color: #991B1B; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; line-height: 1.3;"
+      style="margin: 0 2px 6px; padding: 5px 12px; border-radius: 10px; background: #FFF4F4; border: 1px solid #F5BFBF; color: #991B1B; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; line-height: 1.3;"
     >
       <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
       <span class="pos-availability-banner__label">{{ availabilityBannerLabel }}</span>
@@ -114,51 +114,18 @@
     />
 
     <div class="pos-v4-main md:w-[calc(100%-316px)] lg:w-[calc(100%-302px)] xl:w-[calc(100%-376px)]">
-        <header class="pos-v5-operator-bar pos-v4-operator-bar" role="banner">
-            <div class="pos-v5-operator-bar__brand">
-                <div class="pos-v5-operator-bar__crown" aria-hidden="true">👑</div>
-                <div class="pos-v5-operator-bar__identity min-w-0 flex-1">
-                    <p class="pos-v5-operator-bar__eyebrow pos-v4-eyebrow">Caisse Le Cayenne</p>
-                    <h1 class="pos-v5-operator-bar__title pos-v4-title">Commande rapide</h1>
-                    <div class="pos-v5-operator-bar__live pos-v4-status-row">
-                        <PosV5StatChip
-                            v-if="checkoutProps.form.branch_id"
-                            :label="$t('label.branch')"
-                            :value="`#${checkoutProps.form.branch_id}`"
-                            tone="neutral"
-                        />
-                        <PosV5StatChip
-                            v-else
-                            :label="$t('label.ready')"
-                            tone="ghost"
-                        />
-                        <PosV5StatChip
-                            :label="$t('label.items')"
-                            :value="totalItems()"
-                            :tone="totalItems() > 0 ? 'brand' : 'neutral'"
-                            :class="{ 'is-bumping': cartBumping }"
-                            data-testid="pos-cart-stat-chip"
-                        />
-                        <!--
-                          [POS-OFFLINE-WIRE 2026-05-17] Discreet queue-depth chip
-                          shown even when online if there are pending replays
-                          (e.g. after a brief disconnect during cash close).
-                        -->
-                        <span
-                          v-if="queueDepth > 0"
-                          class="pos-queue-depth-badge"
-                          :title="`${queueDepth} commande(s) en attente de synchronisation`"
-                          data-testid="pos-queue-depth-badge"
-                        >&#128230; {{ queueDepth }}</span>
-                        <span
-                          v-if="quarantineDepth > 0"
-                          class="pos-queue-depth-badge pos-queue-depth-badge--quarantine"
-                          :title="`${quarantineDepth} ancienne(s) commande(s) locale(s) à vérifier`"
-                          data-testid="pos-quarantine-depth-badge"
-                        >⛔ {{ quarantineDepth }}</span>
-                    </div>
-                </div>
-            </div>
+        <!--
+          [CAISSE COMPACTE 2026-11-24 · propriétaire] « Tout ce qui est en haut ne doit pas prendre beaucoup d'espace —
+          deux lignes pour rien. Agrandir au maximum l'espace. »
+          Mesuré avant (zoom caisse 0,9 compris) : ce bandeau faisait 252 px à 1280×720, 209 px à 1366×768, 126 px à
+          1920×1080 — couronne, « Caisse Le Cayenne », « Commande rapide », « Filiale #1 », puis deux rangées de boutons
+          sous deux intertitres. La grille des produits commençait à 987 px sur un écran de 720 : hors de l'écran.
+          Le bandeau devient UN RUBAN d'une ligne : chaque bouton porte son icône au-dessus de son nom, rien n'est
+          retiré, rien n'est caché dans un menu. Le titre reste dans la page pour les lecteurs d'écran ; « Filiale #1 »
+          (un seul restaurant) et les intertitres ne sont plus affichés. Mêmes boutons, mêmes @click, mêmes data-testid.
+        -->
+        <header class="pos-v5-operator-bar pos-v4-operator-bar pos-ruban" role="banner" data-testid="pos-ruban">
+            <h1 class="pos-v5-operator-bar__title pos-v4-title pos-ruban__titre">Caisse Le Cayenne — Commande rapide</h1>
             <!--
               [POS-V5 HEADER-REORG 2026-07-21] Barre d'actions regroupée en 2
               clusters lisibles : « Commandes » (À encaisser borne · Encaissement ·
@@ -189,7 +156,7 @@
                             @click="showKioskCashPanel = true"
                         >
                             <template #icon>🖥️</template>
-                            <span class="hidden lg:inline">{{ $t('pos.kiosk_counter_collect_short') }}</span>
+                            <span class="pos-ruban__lib">{{ $t('pos.kiosk_counter_collect_short') }}</span>
                         </PosV5Button>
                         <!--
                           [POS-V5 HEADER-REORG 2026-07-21] Accès « Encaissement » —
@@ -207,7 +174,7 @@
                             :aria-label="$t('menu.encaissement')"
                         >
                             <template #icon>💶</template>
-                            <span class="hidden lg:inline">{{ $t('menu.encaissement') }}</span>
+                            <span class="pos-ruban__lib">{{ $t('menu.encaissement') }}</span>
                         </PosV5Button>
                         <PosV5Button
                             variant="ghost"
@@ -219,7 +186,7 @@
                             aria-label="Assistant commandes téléphone"
                         >
                             <template #icon>🎧</template>
-                            <span class="hidden lg:inline">Assistant</span>
+                            <span class="pos-ruban__lib">Assistant</span>
                         </PosV5Button>
                         <!--
                           [POS-V5] Bouton suivi commandes — variant tracker.
@@ -263,7 +230,8 @@
                                 :title="$t('pos.controle.bouton_hint')"
                             >
                                 <template #icon>📋</template>
-                                <span class="hidden lg:inline">{{ $t('pos.tracker.button_label') }}</span>
+                                <span class="pos-ruban__lib pos-ruban__lib--court">Suivi</span>
+                                <span class="pos-ruban__lib pos-ruban__lib--long">{{ $t('pos.tracker.button_label') }}</span>
                                 <!--
                                   DEUX pastilles, jamais un total.
                                   Elles remplacent l'ancien compteur unique `activeOrdersStats.active`
@@ -311,7 +279,7 @@
                             @click="ouvrirTiroirControle('cuisine')"
                         >
                             <template #icon>🍳</template>
-                            <span class="hidden lg:inline">Cuisine</span>
+                            <span class="pos-ruban__lib">Cuisine</span>
                         </PosV5Button>
                         <!--
                           [T-D STOCK-IA 2026-08-16 · GOAL owner] "sur la caisse voir le nombre
@@ -331,7 +299,7 @@
                             :title="$t('pos.low_stock.button_hint')"
                         >
                             <template #icon>📦</template>
-                            <span class="hidden lg:inline">{{ $t('pos.low_stock.button_label') }}</span>
+                            <span class="pos-ruban__lib">{{ $t('pos.low_stock.button_label') }}</span>
                         </PosV5Button>
                         <!--
                           [POS-V5 HEADER-REORG 2026-07-21] Accès « Archives » —
@@ -349,7 +317,7 @@
                             :aria-label="$t('menu.historique')"
                         >
                             <template #icon>🗂️</template>
-                            <span class="hidden lg:inline">{{ $t('menu.historique') }}</span>
+                            <span class="pos-ruban__lib">{{ $t('menu.historique') }}</span>
                         </PosV5Button>
                         <!-- [FACTURE PRO 2026-11-14 · propriétaire] Facture à montant libre pour un client
                              professionnel, hors ticket de caisse (page admin.facture-pro, stub dans pos-app.js). -->
@@ -363,7 +331,8 @@
                             :aria-label="$t('menu.facture_pro')"
                         >
                             <template #icon>🧾</template>
-                            <span class="hidden lg:inline">{{ $t('menu.facture_pro') }}</span>
+                            <span class="pos-ruban__lib pos-ruban__lib--court">Facture</span>
+                            <span class="pos-ruban__lib pos-ruban__lib--long">{{ $t('menu.facture_pro') }}</span>
                         </PosV5Button>
                         <PosV5Button
                             variant="ghost"
@@ -373,9 +342,11 @@
                             target="_blank"
                             rel="noopener"
                             :title="$t('pos.tracker.customer_screen_hint')"
+                            :aria-label="$t('pos.tracker.customer_screen')"
                         >
                             <template #icon>🖥️</template>
-                            <span class="hidden lg:inline">{{ $t('pos.tracker.customer_screen') }}</span>
+                            <span class="pos-ruban__lib pos-ruban__lib--court">Écran</span>
+                            <span class="pos-ruban__lib pos-ruban__lib--long">{{ $t('pos.tracker.customer_screen') }}</span>
                         </PosV5Button>
                     </div>
                 </div>
@@ -400,12 +371,14 @@
                             class="pos-v4-no-sale-btn"
                             data-testid="pos-no-sale"
                             :title="$t('pos.no_sale_hint')"
+                            :aria-label="$t('pos.no_sale')"
                             :disabled="noSaleBusy"
                             :loading="noSaleBusy"
                             @click="triggerNoSaleOpenDrawer"
                         >
                             <template #icon>💵</template>
-                            <span class="hidden lg:inline">{{ $t('pos.no_sale') }}</span>
+                            <span class="pos-ruban__lib pos-ruban__lib--court">Tiroir</span>
+                            <span class="pos-ruban__lib pos-ruban__lib--long">{{ $t('pos.no_sale') }}</span>
                         </PosV5Button>
                         <!--
                           [AFFICHEUR-CLIENT 2026-09-30] Afficheur client SAGA (2×20) : le total
@@ -427,7 +400,7 @@
                             @click="connectCustomerDisplay"
                         >
                             <template #icon>📟</template>
-                            <span class="hidden lg:inline">Afficheur</span>
+                            <span class="pos-ruban__lib">Afficheur</span>
                             <span
                                 v-if="customerDisplayState.status === 'error'"
                                 class="pos-v4-cash-stale"
@@ -452,7 +425,7 @@
                             @click="openCashSessionDialog"
                         >
                             <template #icon>🏦</template>
-                            <span class="hidden lg:inline">{{ $t('label.cash_session_header_btn') }}</span>
+                            <span class="pos-ruban__lib">{{ $t('label.cash_session_header_btn') }}</span>
                             <!--
                               [CAISSE 2026-08-13] LE REPÈRE QUI MANQUAIT — et qui a bien failli
                               manquer une seconde fois. J'ai d'abord ajouté `stale` à la réponse du
@@ -483,7 +456,7 @@
                             @click="showAvailabilityPanel = true"
                         >
                             <template #icon>🚫</template>
-                            <span class="hidden lg:inline">{{ $t('availability.button_label') }}</span>
+                            <span class="pos-ruban__lib">{{ $t('availability.button_label') }}</span>
                         </PosV5Button>
                         <!-- [LOCK_POS_LOYALTY_REDEEM_UI 2026-05-19 wave-E-1] When V2
                              dine-in is enabled, render the floorplan link (legacy
@@ -502,7 +475,7 @@
                             :title="$t('label.floorplan')"
                         >
                             <template #icon>🪑</template>
-                            <span class="hidden lg:inline">{{ $t('label.floorplan') }}</span>
+                            <span class="pos-ruban__lib">{{ $t('label.floorplan') }}</span>
                         </PosV5Button>
                         <!-- [LOCK_POS_LOYALTY_REDEEM_UI 2026-05-19 wave-E-1] Main-page
                              loyalty redeem CTA — V1 only (dine-in disabled). Visible
@@ -548,11 +521,39 @@
                             @click="openLoyaltyIdentifyModal"
                         >
                             <template #icon>🎁</template>
-                            <span class="hidden lg:inline">Fidélité client</span>
+                            <span class="pos-ruban__lib pos-ruban__lib--court">Fidélité</span>
+                            <span class="pos-ruban__lib pos-ruban__lib--long">Fidélité client</span>
                         </PosV5Button>
                     </div>
                 </div>
             </nav>
+            <!-- État du poste, au bout du ruban : nombre d'articles du ticket et files hors ligne (mêmes repères qu'avant). -->
+            <div class="pos-v5-operator-bar__live pos-v4-status-row pos-ruban__etat">
+                <PosV5StatChip
+                    :label="$t('label.items')"
+                    :value="totalItems()"
+                    :tone="totalItems() > 0 ? 'brand' : 'neutral'"
+                    :class="{ 'is-bumping': cartBumping }"
+                    data-testid="pos-cart-stat-chip"
+                />
+                <!--
+                  [POS-OFFLINE-WIRE 2026-05-17] Discreet queue-depth chip
+                  shown even when online if there are pending replays
+                  (e.g. after a brief disconnect during cash close).
+                -->
+                <span
+                  v-if="queueDepth > 0"
+                  class="pos-queue-depth-badge"
+                  :title="`${queueDepth} commande(s) en attente de synchronisation`"
+                  data-testid="pos-queue-depth-badge"
+                >&#128230; {{ queueDepth }}</span>
+                <span
+                  v-if="quarantineDepth > 0"
+                  class="pos-queue-depth-badge pos-queue-depth-badge--quarantine"
+                  :title="`${quarantineDepth} ancienne(s) commande(s) locale(s) à vérifier`"
+                  data-testid="pos-quarantine-depth-badge"
+                >⛔ {{ quarantineDepth }}</span>
+            </div>
         </header>
 
         <!--
@@ -649,6 +650,7 @@
             <p
               v-if="readyLastRefreshLabel"
               class="pos-shortcuts__refresh"
+              :class="{ 'pos-shortcuts__refresh--perime': fraicheurPerimee(lastReadyRefresh) }"
               data-testid="pos-shortcuts-ready-refresh"
               aria-live="off"
             >
@@ -671,7 +673,8 @@
             <header class="pos-shortcuts__head">
               <h2 class="pos-shortcuts__title">
                 <span aria-hidden="true">{{ g.icone }}</span>
-                {{ g.titre }} ({{ g.liste.length }})
+                <!-- Pastille (file vide) : nom court ; panneau rempli : nom complet « … — à encaisser ». -->
+                <span><span class="pos-shortcuts__titre-long">{{ g.titre }}</span><span class="pos-shortcuts__titre-court">{{ g.court }}</span> ({{ g.liste.length }})</span>
               </h2>
             </header>
             <ul
@@ -779,6 +782,7 @@
             <p
               v-if="cashLastRefreshLabel"
               class="pos-shortcuts__refresh"
+              :class="{ 'pos-shortcuts__refresh--perime': fraicheurPerimee(lastCashRefresh) }"
               :data-testid="`${g.testid}-refresh`"
               aria-live="off"
             >
@@ -919,6 +923,7 @@
             <p
               v-if="lastWebRefresh"
               class="pos-shortcuts__refresh"
+              :class="{ 'pos-shortcuts__refresh--perime': fraicheurPerimee(lastWebRefresh) }"
               data-testid="pos-shortcuts-web-refresh"
               aria-live="off"
             >
@@ -1002,16 +1007,20 @@
             <p
               v-if="lastPaidWebRefresh"
               class="pos-shortcuts__refresh"
+              :class="{ 'pos-shortcuts__refresh--perime': fraicheurPerimee(lastPaidWebRefresh) }"
               data-testid="pos-shortcuts-web-paid-refresh"
               aria-live="off"
             >
               {{ _formatLastRefresh(lastPaidWebRefresh) }}
             </p>
           </section>
-        </div>
-
-        <!-- [POS-V5] Search V5 — input large unifié, soumission par Enter. -->
-        <PosV5SearchInput
+          <!--
+            [CAISSE COMPACTE 2026-11-24] La recherche finit la ligne des pastilles au lieu d'occuper sa propre rangée.
+            Mesuré avant : un champ sans cadre de 15 px de haut (une « neutralisation » d'anciens styles l'avait
+            vidé de sa forme) — introuvable et impossible à viser au doigt. Elle retrouve un cadre de 32 px et
+            prend la place qui reste sur la ligne : aucune hauteur ajoutée.
+          -->
+          <PosV5SearchInput
             class="pos-v4-search"
             :model-value="props.search.name"
             :placeholder="$t('label.search_by_menu_item')"
@@ -1020,7 +1029,11 @@
             @input="onSearchInput"
             @submit="search"
             @clear="resetName"
-        />
+          />
+          <!-- Fin de la ligne des files vides (pastilles) : les panneaux qui ont quelque chose à traiter commencent
+               sur leur propre rangée, en dessous. -->
+          <span class="pos-shortcuts__saut" aria-hidden="true"></span>
+        </div>
 
         <!--
           [POS-V5] Categories strip warm — pills avec photos rondes 56px
@@ -3528,9 +3541,9 @@ export default {
         groupesAEncaisser: function () {
             const { borne, autres } = partagerAEncaisser(this.kioskCashOrders);
             return [
-                { id: 'borne', testid: 'pos-shortcuts-cash', icone: '🖥️', titre: 'Borne — à encaisser', liste: borne,
+                { id: 'borne', testid: 'pos-shortcuts-cash', icone: '🖥️', titre: 'Borne — à encaisser', court: 'Borne', liste: borne,
                   vide: 'Aucun client de la borne n\'attend pour payer.' },
-                { id: 'telephone', testid: 'pos-shortcuts-phone', icone: '📞', titre: 'Téléphone & comptoir — à encaisser', liste: autres,
+                { id: 'telephone', testid: 'pos-shortcuts-phone', icone: '📞', titre: 'Téléphone & comptoir — à encaisser', court: 'Téléphone & comptoir', liste: autres,
                   vide: 'Aucune commande téléphone ou comptoir à encaisser.' },
             ];
         },
@@ -5608,6 +5621,16 @@ export default {
         // X2 shortcut panels' "Mis à jour il y a Xs" timestamp. Used by
         // readyLastRefreshLabel + cashLastRefreshLabel computed getters.
         // Pure — no reactive side effects.
+        /**
+         * [CAISSE COMPACTE 2026-11-24] Une file vide n'affiche plus « Mis à jour à l'instant » en permanence
+         * (six fois la même phrase) : elle ne parle que si le relevé a plus de deux minutes — le sondage est
+         * au plus lent toutes les 60 s, donc deux minutes sans relevé est une vraie panne, pas un moment calme.
+         * Lu au battement de 5 s (`_lastRefreshTick`) pour apparaître sans attendre un relevé.
+         */
+        fraicheurPerimee(ts) {
+            void this._lastRefreshTick;
+            return !!ts && (Date.now() - ts) >= 120000;
+        },
         _formatLastRefresh(ts) {
             if (!ts) return '';
             const diffMs = Date.now() - ts;
@@ -8621,45 +8644,29 @@ export default {
    ============================================================================= */
 .pos-op-cluster {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: stretch;
   min-width: 0;
 }
+/* [CAISSE COMPACTE 2026-11-24] Les intertitres « Commandes » / « Caisse » coûtaient une ligne entière au-dessus
+   de chaque rangée. Le nom du groupe reste porté par `aria-label` ; à l'écran, le trait vertical sépare les deux. */
 .pos-op-cluster__label {
-  font-size: 10px;
-  font-weight: var(--pos-v5-weight-extrabold, 800);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  line-height: 1;
-  color: var(--pos-v5-ink-soft, #8b8b8b);
-  padding-left: 2px;
+  display: none;
 }
 .pos-op-cluster__row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pos-v5-space-2, 8px);
-}
-/* [FINITION 2026-11-04] Caisse ≤ 1100 px de large (vieux poste 1024×768) : les 5 boutons « Commandes »
-   (Encaissement · Assistant · Suivi commandes · Historique · Écran client) demandaient ~655 px pour 615 :
-   « Écran client » partait seul sur une 2ᵉ ligne (+43 px) et, avec une commande web en attente, la
-   1ʳᵉ rangée de catégories sortait de l'écran de 11 px. Marges internes 12 → 8 px, écart 8 → 4 px :
-   tout tient sur une ligne, sans toucher à la taille des boutons ni des textes. (Règle dans le style
-   scoped : celle de PosV5Button, scoped elle aussi, l'emportait sur une règle globale.) */
-@media (max-width: 1100px) {
-  .pos-op-cluster__row { gap: 4px; }
-  .pos-op-cluster__row > .pos-v5-btn { padding-left: 8px; padding-right: 8px; }
+  align-items: stretch;
+  gap: 4px;
 }
 .pos-op-cluster__divider {
   align-self: stretch;
   width: 1px;
   flex-shrink: 0;
-  margin: 0 2px;
-  background: var(--pos-v5-border, #e6e2da);
+  margin: 2px 2px;
+  background: var(--pos-v5-border-strong, #d9c9b8);
 }
 
-/* Écrans étroits : les clusters passent pleine largeur et empilent, le
-   séparateur vertical n'a plus de sens → masqué. */
+/* Écrans étroits (téléphone) : les groupes passent pleine largeur, le trait vertical n'a plus de sens. */
 @media (max-width: 767px) {
   .pos-op-cluster { flex: 1 1 100%; }
   .pos-op-cluster__divider { display: none; }
@@ -8686,9 +8693,21 @@ export default {
 }
 
 /* === 3. SEARCH — déjà géré par PosV5SearchInput, neutralisation legacy === */
-.pos-v4-search { background: transparent; border: 0; box-shadow: none; height: auto; }
-.pos-v4-search input,
-.pos-v4-search button[type="submit"] { all: unset; }
+/* [CAISSE COMPACTE 2026-11-24] La recherche vit au bout de la ligne des pastilles (trois classes : la règle doit
+   l'emporter sur le style « scoped » de PosV5SearchInput). */
+.pos-shortcuts .pos-v4-search {
+  order: -1;
+  flex: 1 1 190px;
+  min-width: 150px;
+  height: 32px;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 999px;
+  box-shadow: none;
+}
+.pos-shortcuts .pos-v4-search :deep(input) {
+  font-size: 13px;
+}
 
 /* === 4. CART HEAD — neutralisation legacy === */
 .pos-v4-cart-head {
@@ -8742,13 +8761,11 @@ export default {
 .pos-shortcuts {
   display: flex;
   flex-wrap: wrap;
-  /* [FINITION 2026-11-04] Un panneau VIDE ne s'étire plus à la hauteur du plus rempli (grand cadre
-     blanc qui repoussait la grille produits) et prend une base plus étroite : les 4 panneaux tiennent
-     sur une rangée dès 1440 px, la grille remonte de 100 à 270 px selon l'écran. Rien n'est masqué. */
+  /* [FINITION 2026-11-04] Un panneau ne s'étire pas à la hauteur du plus rempli. */
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px 0 10px;
-  margin: 0;
+  gap: 6px;
+  padding: 0 2px;
+  margin: 0 0 6px 0;
 }
 .pos-shortcuts__panel {
   flex: 1 1 320px;
@@ -8834,6 +8851,37 @@ export default {
 .pos-shortcuts__web-client,
 .pos-shortcuts__web-articles {
   overflow-wrap: break-word;
+}
+/* [CAISSE COMPACTE 2026-11-24] Panneau large (il occupe souvent toute la largeur de la caisse) : le client et les
+   articles se rangent SUR la ligne de la commande, entre le numéro et le prix, au lieu de deux lignes dessous —
+   une commande web passe de ~94 px à ~44 px de haut. Panneau étroit : inchangé (détail sous la ligne).
+   Le conteneur n'est déclaré que sur le panneau REMPLI : vide, c'est une pastille dont la largeur vient du texte. */
+.pos-shortcuts__panel--web:not(.pos-shortcuts__panel--empty) {
+  container-type: inline-size;
+  container-name: fileweb;
+}
+@container fileweb (min-width: 760px) {
+  .pos-shortcuts__item {
+    flex-wrap: nowrap;
+  }
+  .pos-shortcuts__item > * {
+    flex-shrink: 0;
+  }
+  .pos-shortcuts__web-detail {
+    order: 1;
+    flex: 1 1 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+  }
+  .pos-shortcuts__price {
+    order: 2;
+    margin-inline-start: 0;
+  }
+  .pos-shortcuts__actions {
+    order: 3;
+  }
 }
 .pos-shortcuts__web-client {
   font-weight: 700;
@@ -9129,10 +9177,70 @@ export default {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+/* [CAISSE COMPACTE 2026-11-24 · propriétaire] « Agrandir au maximum l'espace. »
+   Une file VIDE n'est plus un cadre (≈ 120 px de haut, six cadres sur deux rangées à 1280 px : 583 px mesurés)
+   mais une PASTILLE d'une ligne — « Prêt à livrer (0) » — rangée en tête, sur une ligne d'état. Rien n'est
+   retiré : la file reste affichée en permanence (décision Q10, on distingue toujours « calme » de « en panne »),
+   la phrase « Aucune commande… » reste lue par les lecteurs d'écran, et le relevé périmé s'affiche en ambre.
+   Dès qu'une file a quelque chose à traiter, elle redevient un panneau complet, sous la ligne des pastilles. */
 .pos-shortcuts__panel--empty {
+  order: -1;
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 10px;
+  border-left-width: 1px;
   border-left-color: var(--pos-v5-border, #eadfd2);
-  flex: 1 1 190px;
-  min-width: 180px;
+  border-radius: 999px;
+  box-shadow: none;
+}
+.pos-shortcuts__panel--empty .pos-shortcuts__head {
+  margin: 0;
+}
+.pos-shortcuts__titre-court,
+.pos-shortcuts__panel--empty .pos-shortcuts__titre-long {
+  display: none;
+}
+.pos-shortcuts__panel--empty .pos-shortcuts__titre-court {
+  display: inline;
+}
+.pos-shortcuts__panel--empty .pos-shortcuts__title {
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--pos-v5-ink-soft, #5a5a5a);
+  white-space: nowrap;
+}
+.pos-shortcuts__panel--empty .pos-shortcuts__empty,
+.pos-shortcuts__panel--empty .pos-shortcuts__refresh:not(.pos-shortcuts__refresh--perime) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+.pos-shortcuts__refresh--perime {
+  color: #92400e;
+  font-weight: 700;
+}
+.pos-shortcuts__refresh--perime::before {
+  content: "⚠ ";
+}
+.pos-shortcuts__panel--empty .pos-shortcuts__refresh--perime {
+  margin: 0;
+  white-space: nowrap;
+}
+.pos-shortcuts__saut {
+  order: -1;
+  flex: 0 0 100%;
+  height: 0;
+  margin-top: -6px;
 }
 
 @media (max-width: 640px) {

@@ -42,8 +42,16 @@
             </div>
         </header>
 
+        <!-- [CAISSE COMPACTE 2026-11-24] Sans livraison, le panneau tient sur UNE ligne (titre + les deux réglages) :
+             la phrase reste lue par les lecteurs d'écran, et la fraîcheur ne s'affiche que périmée (relevé de plus de
+             deux minutes = panne, pas un moment calme). -->
         <p v-if="total === 0" class="lv__vide" data-testid="pos-livraisons-empty">
-            Aucune livraison en cours.<span v-if="dernierChargement" class="lv__fraicheur"> {{ libelleFraicheur }}</span>
+            <span class="lv__sr">Aucune livraison en cours.</span><span
+                v-if="dernierChargement"
+                class="lv__fraicheur"
+                :class="{ 'lv__fraicheur--perimee': fraicheurPerimee }"
+                data-testid="pos-livraisons-fraicheur"
+            > {{ libelleFraicheur }}</span>
         </p>
 
         <template v-for="etape in etapesAffichees" :key="etape.id">
@@ -194,6 +202,10 @@ export default {
             const s = Math.max(0, Math.round((this.maintenant - this.dernierChargement) / 1000));
             return s < 10 ? '· à jour' : `· mis à jour il y a ${s < 60 ? s + ' s' : Math.round(s / 60) + ' min'}`;
         },
+        /** Relevé de plus de deux minutes : seul cas où la fraîcheur s'affiche sur le panneau vide. */
+        fraicheurPerimee() {
+            return !!this.dernierChargement && this.maintenant - this.dernierChargement >= 120000;
+        },
     },
     watch: {
         refreshKey() { this.charger(); },
@@ -319,7 +331,25 @@ export default {
     padding: 8px 10px;
     box-shadow: 0 1px 3px rgba(26, 26, 26, 0.05);
 }
-.lv--vide { border-left-color: #9CA3AF; }
+/* [CAISSE COMPACTE 2026-11-24] Vide : une pastille d'une ligne, en tête avec les autres files vides. */
+.lv--vide {
+    order: -1;
+    flex: 0 1 auto;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 1px 4px 1px 12px;
+    border-left: 1px solid var(--pos-v5-border, #eadfd2);
+    border-radius: 999px;
+    box-shadow: none;
+}
+.lv--vide .lv__tete { margin: 0; flex-wrap: nowrap; }
+.lv--vide .lv__titre { font-size: 12px; font-weight: 700; text-transform: none; letter-spacing: 0; color: #5A5A5A; white-space: nowrap; }
+.lv--vide .lv__vide { margin: 0; font-style: normal; }
+.lv--vide .lv__fraicheur:not(.lv__fraicheur--perimee) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.lv__fraicheur--perimee { color: #92400E; font-weight: 700; white-space: nowrap; }
 .lv--retard { border: 2px solid #B91C1C; border-left-width: 6px; background: #FEF2F2; }
 .lv__tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
 .lv__titre { margin: 0; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; color: #1A1A1A; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
