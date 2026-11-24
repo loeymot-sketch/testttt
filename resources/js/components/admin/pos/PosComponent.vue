@@ -1064,8 +1064,34 @@
           toggles the strip to full view. Backend signals featured via
           `category.featured === true` on the /admin/pos-category response.
         -->
+        <!--
+          [CAISSE COMPACTE 2026-11-24 · propriétaire « agrandir au maximum l'espace »]
+          Dans une catégorie, la navigation tenait sur DEUX étages : la bande des catégories (106 px, photos rondes de
+          56 px) puis la barre « ← Toutes les catégories » (38 px) — 144 px au-dessus des produits, et à 1366×768 une
+          seule rangée de produits entière. Les deux tiennent maintenant sur UNE ligne de 44 px : le bouton retour
+          (demande du propriétaire, « retourner en arrière »), puis les catégories en pastilles (photo de 34 px + nom).
+          Même bouton, mêmes repères ; la tuile « Toutes » de la bande, doublon exact du bouton retour, n'est plus
+          affichée ici, et la pastille active est ramenée dans la vue.
+        -->
+        <div v-if="!showCategoryGrid" class="pos-v5-nav-produits" data-testid="pos-nav-produits">
+        <div
+            v-if="activeBrowseCategory || props.search.name"
+            class="pos-v5-browse-back"
+            data-testid="pos-browse-back-bar"
+        >
+            <button
+                type="button"
+                class="pos-v5-browse-back__btn"
+                data-testid="pos-browse-back"
+                @click="allCategory"
+            >
+                <span aria-hidden="true">←</span>
+                <span>Toutes les catégories</span>
+            </button>
+            <span v-if="activeBrowseCategory" class="pos-v5-browse-back__current">{{ activeBrowseCategory.name }}</span>
+        </div>
         <nav
-            v-if="!showCategoryGrid && displayedCategories.length > 1"
+            v-if="displayedCategories.length > 1"
             class="pos-v5-category-strip pos-menu-category-scroll pos-v4-category-strip"
             ref="categoryScrollStrip"
             role="tablist"
@@ -1079,7 +1105,8 @@
                     :aria-label="category.name || ''"
                     :title="category.name || ''"
                     :class="['pos-v5-category', 'pos-v4-category-pill', {
-                        'is-active': (index === 0 && currentCategoryId === 0) || (Number(category.id) === currentCategoryId)
+                        'is-active': (index === 0 && currentCategoryId === 0) || (Number(category.id) === currentCategoryId),
+                        'pos-v5-category--toutes': index === 0
                     }]"
                     @click="index === 0 ? allCategory() : setCategory(category.id)"
                 >
@@ -1112,6 +1139,7 @@
                 <span class="pos-v5-category__label">{{ showAllCategories ? 'Réduire' : 'Toutes' }}</span>
             </button>
         </nav>
+        </div>
 
         <!--
           [POS-CATEGORY-FIRST 2026-06-23 /goal] Landing = category grid hub.
@@ -1156,27 +1184,6 @@
         <div v-else aria-live="polite" aria-relevant="additions"
             :aria-busy="loadingItems ? 'true' : 'false'"
             class="pos-menu-products-region">
-            <!--
-              [POS-CATEGORY-FIRST] Back bar — return to the category grid hub.
-              Shown whenever the cashier has drilled into a category or run a
-              search (mirrors the owner's "retourner en arrière" direction).
-            -->
-            <div
-                v-if="activeBrowseCategory || props.search.name"
-                class="pos-v5-browse-back"
-                data-testid="pos-browse-back-bar"
-            >
-                <button
-                    type="button"
-                    class="pos-v5-browse-back__btn"
-                    data-testid="pos-browse-back"
-                    @click="allCategory"
-                >
-                    <span aria-hidden="true">←</span>
-                    <span>Toutes les catégories</span>
-                </button>
-                <span v-if="activeBrowseCategory" class="pos-v5-browse-back__current">{{ activeBrowseCategory.name }}</span>
-            </div>
             <SkeletonGrid v-if="loadingItems" :count="12" />
             <template v-else>
                 <ItemComponent ref="posItemComponent" :items="displayedItems" :drinks-catalog="drinksCatalog" @item:added="onProductAddedReturnToCategories" />
@@ -4407,6 +4414,18 @@ export default {
             } else {
                 document.body.removeAttribute('data-caisse-ruban');
             }
+        },
+        /**
+         * [CAISSE COMPACTE 2026-11-24] Ramène la pastille de la catégorie ouverte au milieu de la bande. On règle le
+         * défilement HORIZONTAL de la bande elle-même — jamais `scrollIntoView`, qui ferait aussi défiler la page.
+         */
+        montrerCategorieActive() {
+            const bande = this.$refs.categoryScrollStrip;
+            if (!bande || typeof bande.querySelector !== 'function') return;
+            const active = bande.querySelector('.pos-v5-category.is-active');
+            if (!active) return;
+            const cible = active.offsetLeft - (bande.clientWidth - active.offsetWidth) / 2;
+            bande.scrollLeft = Math.max(0, Math.round(cible));
         },
         mesurerLignesCachees() {
             const corps = this.$refs.ticketCorps;
@@ -8595,6 +8614,10 @@ export default {
          */
         signatureRuban() {
             this.$nextTick(() => this.evaluerRuban());
+        },
+        // [CAISSE COMPACTE 2026-11-24] La catégorie ouverte reste visible dans la bande (elle pouvait être hors vue).
+        currentCategoryId() {
+            this.$nextTick(() => this.montrerCategorieActive());
         },
         cartTotalQuantity(newCount, oldCount) {
             // [POS-V5 WAVE 3] Ne se déclenche QUE si la quantité totale a augmenté

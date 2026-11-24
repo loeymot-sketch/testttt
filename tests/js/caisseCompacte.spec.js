@@ -26,6 +26,7 @@ const panneauLivraisons = lire('resources/js/components/admin/pos/PosLivraisonsP
 const stylesCaisse = lire('resources/css/pos-v5.css');
 const stylesApp = lire('resources/css/app.css');
 const barreDuHaut = lire('resources/js/components/layouts/backend/BackendNavbarComponent.vue');
+const tuilesProduits = lire('resources/js/components/admin/pos/ItemComponent.vue');
 
 /** Le bloc du ruban dans le gabarit : de l'ouverture de son `Teleport` à sa fermeture. */
 const ruban = (() => {
@@ -308,5 +309,73 @@ describe('Ruban dans la barre du haut — il y monte seulement s\'il tient en en
         const fermeture = caisse.slice(caisse.indexOf('beforeUnmount() {'), caisse.indexOf('beforeUnmount() {') + 900);
         expect(fermeture).toContain("document.body.removeAttribute('data-caisse-ruban')");
         expect(fermeture).toContain('this._rubanObservateur.disconnect()');
+    });
+});
+
+describe('Dans une catégorie — retour et catégories sur une ligne, produits plus haut', () => {
+    const nav = (() => {
+        const debut = caisse.indexOf('data-testid="pos-nav-produits"');
+        const fin = caisse.indexOf('data-testid="pos-category-grid"', debut);
+        return debut === -1 ? '' : caisse.slice(debut, fin);
+    })();
+
+    it('le bouton retour et la bande des catégories partagent la même ligne', () => {
+        expect(caisse).toContain('<div v-if="!showCategoryGrid" class="pos-v5-nav-produits" data-testid="pos-nav-produits">');
+        // Le bouton retour (demande du propriétaire) est toujours là, avec ses repères, AVANT la bande.
+        const retour = nav.indexOf('data-testid="pos-browse-back"');
+        const bande = nav.indexOf('ref="categoryScrollStrip"');
+        expect(retour).toBeGreaterThan(-1);
+        expect(bande).toBeGreaterThan(retour);
+        expect(nav).toContain('data-testid="pos-browse-back-bar"');
+        expect(nav).toContain('@click="allCategory"');
+        // Un seul bouton retour dans toute la caisse (il a été déplacé, pas dupliqué).
+        expect(caisse.match(/data-testid="pos-browse-back"/g).length).toBe(1);
+        expect(regle(stylesCaisse, '.pos-v5-nav-produits')).toContain('display: flex');
+    });
+
+    it('la tuile « Toutes », doublon du bouton retour, n\'est plus affichée dans la bande', () => {
+        expect(nav).toContain("'pos-v5-category--toutes': index === 0");
+        expect(stylesCaisse).toMatch(/\.pos-v5-nav-produits \.pos-v5-category--toutes \{\s*display: none;/);
+    });
+
+    it('les catégories sont des pastilles d\'une ligne (photo à gauche du nom), assez hautes pour le doigt', () => {
+        const pastille = regle(stylesCaisse, '.pos-v5-category');
+        expect(pastille).toContain('flex-direction: row');
+        expect(pastille).toContain('min-height: 44px');
+        expect(pastille).not.toContain('flex-direction: column');
+        const photo = regle(stylesCaisse, '.pos-v5-category__visual');
+        expect(photo).toContain('width: 34px');
+    });
+
+    it('montrerCategorieActive : centre la pastille ouverte en réglant le défilement de la bande, pas celui de la page', () => {
+        const bande = (active) => ({
+            clientWidth: 600,
+            scrollLeft: 0,
+            querySelector: (sel) => (sel === '.pos-v5-category.is-active' ? active : null),
+        });
+        const appeler = (b) => PosComponent.methods.montrerCategorieActive.call({ $refs: { categoryScrollStrip: b } });
+
+        const loin = bande({ offsetLeft: 1400, offsetWidth: 120 });
+        appeler(loin);
+        expect(loin.scrollLeft).toBe(1160); // 1400 - (600 - 120) / 2
+
+        const debut = bande({ offsetLeft: 40, offsetWidth: 120 });
+        appeler(debut);
+        expect(debut.scrollLeft).toBe(0); // jamais négatif
+
+        const sansActive = bande(null);
+        sansActive.scrollLeft = 77;
+        appeler(sansActive);
+        expect(sansActive.scrollLeft).toBe(77);
+
+        // Bande absente (grille des catégories affichée) : aucune exception.
+        expect(() => PosComponent.methods.montrerCategorieActive.call({ $refs: {} })).not.toThrow();
+        // Et la catégorie qui change déclenche bien le recentrage.
+        expect(typeof PosComponent.watch.currentCategoryId).toBe('function');
+    });
+
+    it('écran bas : la photo des produits passe en 16/9 ; grand écran : les colonnes suivent la largeur', () => {
+        expect(tuilesProduits).toMatch(/@media \(max-height: 900px\) \{\s*\.pos-v5-tile__visual \{\s*aspect-ratio: 16 \/ 9;/);
+        expect(tuilesProduits).toMatch(/@media \(min-width: 1280px\) \{\s*\.pos-v5-grid \{\s*grid-template-columns: repeat\(auto-fill, minmax\(230px, 1fr\)\);/);
     });
 });

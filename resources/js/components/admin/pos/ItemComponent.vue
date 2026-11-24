@@ -2240,6 +2240,23 @@ export default {
     overflow: hidden;
     flex-shrink: 0;
 }
+/* [CAISSE COMPACTE 2026-11-24 · propriétaire « agrandir au maximum l'espace »] Écran de caisse bas (≤ 900 px de
+   haut : 1280×720, 1366×768, 1536×864) : la photo passe de 4/3 à 16/9. Mesuré à 1366×768 : une tuile fait 280 px de
+   haut dont 173 de photo — une seule rangée de produits entière à l'écran. En 16/9 la photo fait 130 px, la tuile
+   237 : deux rangées entières. La photo reste cadrée au centre (`object-fit: cover`) ; au-delà de 900 px, inchangé. */
+@media (max-height: 900px) {
+    .pos-v5-tile__visual {
+        aspect-ratio: 16 / 9;
+    }
+}
+/* [CAISSE COMPACTE 2026-11-24] Grand écran : le nombre de colonnes suit la LARGEUR réelle au lieu de s'arrêter à 4
+   (`xl:grid-cols-4`). Mesuré à 1920×1080 : 4 tuiles de 370 × 369 px, soit 8 produits par écran ; avec une tuile
+   d'au moins 230 px, 6 colonnes — 12 à 18 produits visibles. De 1280 à 1440 px : toujours 4 colonnes. */
+@media (min-width: 1280px) {
+    .pos-v5-grid {
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    }
+}
 .pos-v5-tile__image {
     width: 100%;
     height: 100%;
