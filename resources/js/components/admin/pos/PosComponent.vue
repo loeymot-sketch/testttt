@@ -247,6 +247,7 @@
                                 :tone="filesControle.pretes.length > 0 ? 'ready' : 'neutral'"
                                 data-testid="pos-tracker-open"
                                 :title="$t('pos.controle.bouton_hint')"
+                                :aria-label="$t('pos.tracker.button_label')"
                             >
                                 <template #icon>📋</template>
                                 <span class="pos-ruban__lib pos-ruban__lib--court">Suivi</span>
@@ -549,10 +550,11 @@
             <!-- État du poste, au bout du ruban : nombre d'articles du ticket et files hors ligne (mêmes repères qu'avant). -->
             <div class="pos-v5-operator-bar__live pos-v4-status-row pos-ruban__etat">
                 <PosV5StatChip
+                    icon="🛒"
                     :label="$t('label.items')"
                     :value="totalItems()"
                     :tone="totalItems() > 0 ? 'brand' : 'neutral'"
-                    :class="{ 'is-bumping': cartBumping }"
+                    :class="['pos-ruban__articles', { 'is-bumping': cartBumping }]"
                     data-testid="pos-cart-stat-chip"
                 />
                 <!--
@@ -4139,7 +4141,11 @@ export default {
         // « À encaisser » ou « Stock faible » qui apparaît, permissions chargées après le montage).
         this._rubanSurRedimension = () => {
             clearTimeout(this._rubanEssai);
-            this._rubanEssai = setTimeout(() => this.evaluerRuban(), 120);
+            this._rubanEssai = setTimeout(() => {
+                this.evaluerRuban();
+                // La bande des catégories change de largeur avec la fenêtre : la catégorie ouverte reste en vue.
+                this.montrerCategorieActive();
+            }, 120);
         };
         window.addEventListener('resize', this._rubanSurRedimension, { passive: true });
         this.$nextTick(() => {

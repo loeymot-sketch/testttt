@@ -379,3 +379,38 @@ describe('Dans une catégorie — retour et catégories sur une ligne, produits 
         expect(tuilesProduits).toMatch(/@media \(min-width: 1280px\) \{\s*\.pos-v5-grid \{\s*grid-template-columns: repeat\(auto-fill, minmax\(230px, 1fr\)\);/);
     });
 });
+
+describe('Relecture adverse 2026-12-01 — ce que la première version laissait passer', () => {
+    it('la pastille « Articles N » a une largeur fixe : le ruban ne change pas de taille avec le panier', () => {
+        expect(ruban).toContain(":class=\"['pos-ruban__articles', { 'is-bumping': cartBumping }]\"");
+        const pastille = regle(stylesCaisse, '.pos-ruban .pos-ruban__articles');
+        expect(pastille).toContain('min-width: 84px');
+        expect(pastille).toContain('font-variant-numeric: tabular-nums');
+        // Dans la barre du haut : 🛒 + nombre, le mot reste lu (masqué par découpe, jamais retiré).
+        expect(ruban).toMatch(/<PosV5StatChip\s+icon="🛒"/);
+        expect(stylesCaisse).toMatch(/\.caisse-ruban-entete \.pos-ruban \.pos-ruban__articles \.pos-v5-stat__label \{[\s\S]*?clip: rect\(0, 0, 0, 0\)/);
+    });
+
+    it('dans la barre, les boutons laissent de la marge et « Bonjour » s\'efface (le nom reste)', () => {
+        const bouton = regle(stylesCaisse, '.caisse-ruban-entete .pos-ruban .pos-op-cluster__row .pos-v5-btn');
+        expect(bouton).toContain('padding: 2px 4px');
+        expect(bouton).toContain('min-height: 45px');
+        expect(barreDuHaut).toContain('<span class="db-header-bonjour">');
+        expect(stylesApp).toContain('body[data-caisse-ruban="entete"] .db-header-bonjour { display: none }');
+        // Le nom de la personne connectée n'est jamais masqué.
+        expect(stylesApp).not.toMatch(/data-caisse-ruban="entete"\][^{]*\.db-header[^{]* b \{/);
+    });
+
+    it('« Suivi » (nom court) garde son nom complet pour les lecteurs d\'écran', () => {
+        const bloc = ruban.slice(ruban.indexOf('data-testid="pos-tracker-open"') - 400, ruban.indexOf('data-testid="pos-tracker-open"') + 300);
+        expect(bloc).toContain(":aria-label=\"$t('pos.tracker.button_label')\"");
+    });
+
+    it('la bande des catégories montre qu\'elle défile, et la catégorie ouverte reste en vue au redimensionnement', () => {
+        const bande = regle(stylesCaisse, '.pos-v5-category-strip');
+        expect(bande).toContain('scrollbar-width: thin');
+        expect(bande).not.toContain('scrollbar-width: none');
+        const redim = caisse.slice(caisse.indexOf('this._rubanSurRedimension = () => {'), caisse.indexOf('this._rubanSurRedimension = () => {') + 400);
+        expect(redim).toContain('this.montrerCategorieActive()');
+    });
+});

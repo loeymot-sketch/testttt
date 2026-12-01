@@ -466,3 +466,12 @@ describe('historique : filtres rapides sur la ligne du titre, lignes resserrées
         expect(regle(css, '.pos-order-queue-chip')).toMatch(/min-height:\s*2rem/);
     });
 });
+
+describe('Suivi des commandes — relecture adverse 2026-12-01', () => {
+    it('quand les voies passent sur deux rangées, les deux rangées se partagent la hauteur (aucune voie cachée)', () => {
+        const suivi = fs.readFileSync(path.resolve(process.cwd(), 'resources/js/components/admin/pos/PosOrdersTrackerComponent.vue'), 'utf-8');
+        expect(suivi).toContain('grid-auto-rows: minmax(150px, 1fr);');
+        expect(suivi).not.toContain('grid-auto-rows: 100%;');
+        expect(suivi).toContain('.pos-tracker-shell > .pos-tracker-grid > .pos-tracker-col { max-height: 100%; min-height: 0; }');
+    });
+});

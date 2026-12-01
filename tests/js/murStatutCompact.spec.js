@@ -29,6 +29,12 @@ describe('capaciteMur — combien de numéros tiennent sans défiler', () => {
         expect(capaciteMur(675, 708)).toBe(14);
     });
 
+    it('la dernière rangée n\'a pas besoin de sa marge basse : 14 numéros dans une zone de 660 px (1280×720)', () => {
+        // Relecture adverse 2026-12-01 : les 14 numéros tenaient, mais la capacité calculée était 12 et la liste
+        // défilait pour rien.
+        expect(capaciteMur(675, 660)).toBe(14);
+    });
+
     it('panneau étroit : une seule colonne, jamais zéro', () => {
         expect(capaciteMur(300, 708)).toBe(7);
         expect(capaciteMur(120, 60)).toBe(1);

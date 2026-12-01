@@ -183,6 +183,13 @@
     flex-wrap: nowrap;
     flex-shrink: 0;
 }
+/* Boutons serrés à 2 px dans la barre (ils ont chacun leur cadre) : de quoi accueillir « À encaisser » à 1280 px. */
+.caisse-ruban-entete .pos-ruban .pos-op-cluster__row {
+    gap: 2px;
+}
+.caisse-ruban-entete .pos-ruban .pos-v5-operator-bar__actions {
+    gap: 2px 4px;
+}
 .caisse-ruban-entete .pos-ruban .pos-v5-operator-bar__live {
     flex-shrink: 0;
     margin-left: 4px;
@@ -191,8 +198,30 @@
    La barre du haut passe de 53 à 55 px à l'écran ; le ticket (posé à 57,6 px) et la page ne bougent pas. */
 .caisse-ruban-entete .pos-ruban .pos-op-cluster__row .pos-v5-btn {
     min-height: 45px;
-    padding-top: 2px;
-    padding-bottom: 2px;
+    min-width: 46px;
+    padding: 2px 4px;
+}
+/* [Relecture adverse 2026-12-01] La pastille « Articles N » vit dans le ruban : sa largeur ne doit pas suivre le
+   nombre. Mesuré avant : à 1280 px le ruban faisait 927 px pour 926 de place ; au 10ᵉ article la pastille
+   s'élargissait, le ruban redescendait dans la page (57 px de grille perdus) et n'y remontait plus. */
+.pos-ruban .pos-ruban__articles {
+    min-width: 84px;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+/* Dans la barre du haut : 🛒 + le nombre, le mot « Articles » reste lu par les lecteurs d'écran. Les ~45 px gagnés
+   laissent entrer le bouton « À encaisser » qui apparaît quand un client de la borne attend : à 1280 px le ruban
+   ne fait plus de va-et-vient barre ↔ page (grille 163 → 388 → 163 px) en plein service. */
+.caisse-ruban-entete .pos-ruban .pos-ruban__articles {
+    min-width: 46px;
+}
+.caisse-ruban-entete .pos-ruban .pos-ruban__articles .pos-v5-stat__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
 }
 /* Dans la barre, le nom complet (« Suivi commandes », « Ouvrir tiroir »…) attend les grands écrans. */
 @media (min-width: 1700px) {
@@ -333,9 +362,13 @@
     padding: 2px;
     margin: 0;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    /* Barre fine plutôt qu'absente : sur un poste à la souris, c'est le seul signe que d'autres catégories
+       suivent (relecture adverse 2026-12-01). */
+    scrollbar-width: thin;
+    scrollbar-color: var(--pos-v5-border-strong) transparent;
 }
-.pos-v5-category-strip::-webkit-scrollbar { display: none; }
+.pos-v5-category-strip::-webkit-scrollbar { height: 4px; }
+.pos-v5-category-strip::-webkit-scrollbar-thumb { background: var(--pos-v5-border-strong); border-radius: 999px; }
 
 .pos-v5-category {
     display: inline-flex;
@@ -343,7 +376,7 @@
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
-    max-width: 210px;
+    max-width: 260px;
     min-height: 44px;
     padding: 4px 14px 4px 5px;
     background: var(--pos-v5-bg-panel);

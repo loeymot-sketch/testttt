@@ -116,7 +116,7 @@
                     @keydown.down.prevent="openProfileMenuAndFocusFirst">
                     <img class="flex-shrink-0 w-9 h-9 object-cover rounded-lg" :src="authInfo.image" alt="avatar">
                         <!-- [iter15-mega-fix A-009/A-012 round-7 2026-05-10] No JS chop ".."; CSS ellipsis + :title for full name on hover/SR -->
-                        <h3 class="whitespace-nowrap text-sm capitalize text-left leading-[17px]">{{ $t('label.hello') }} <b
+                        <h3 class="whitespace-nowrap text-sm capitalize text-left leading-[17px]"><span class="db-header-bonjour">{{ $t('label.hello') }} </span><b
                             :title="authInfo.name"
                             class="block font-semibold text-[#111827] overflow-hidden text-ellipsis whitespace-nowrap max-w-[160px]">{{ authInfo.name }}</b></h3>
                     <i class="lab lab-arrow-down text-xs ml-1.5 lab-font-size-14" aria-hidden="true"></i>

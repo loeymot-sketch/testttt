@@ -351,6 +351,9 @@ body { @apply text-base font-normal font-rubik scroll-smooth text-paragraph bg-w
        ouverte) lui laissent la place. Ils reviennent dès que le ruban redescend ou qu'on quitte la caisse. */
     body[data-caisse-ruban="entete"] .db-header-langue,
     body[data-caisse-ruban="entete"] .db-header-lien-caisse { display: none }
+    /* Même raison : sur la caisse, le compte garde son avatar et le NOM de la personne connectée (utile quand
+       on se relaie au comptoir) ; seul « Bonjour » s'efface. */
+    body[data-caisse-ruban="entete"] .db-header-bonjour { display: none }
     /* [KDS-A-01 2026-07-06] Route-scoped (classe posée/retirée par KitchenDisplaySystemComponent
        mounted/beforeUnmount, même pattern que `.expand`) : db-main est display:block, donc le
        `flex:1` de .kds-v2 était inerte → la grille prenait la hauteur de son contenu (~514px)

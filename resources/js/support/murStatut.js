@@ -16,6 +16,8 @@ export const ECART_COLONNES = 12;
 export const HAUTEUR_RANGEE = 94;
 /** Marge intérieure de la zone (12 px de chaque côté). */
 export const MARGE_ZONE = 24;
+/** Marge basse d'un numéro (`mb-8`) : la DERNIÈRE rangée n'en a pas besoin pour être entièrement visible. */
+export const MARGE_BASSE_NUMERO = 32;
 /** Seuil historique, gardé tant que la zone n'est pas mesurable : jamais moins bien qu'avant. */
 export const CAPACITE_PAR_DEFAUT = 8;
 
@@ -31,6 +33,6 @@ export function capaciteMur(largeur, hauteur) {
         return CAPACITE_PAR_DEFAUT;
     }
     const colonnes = Math.max(1, Math.floor((l - MARGE_ZONE + ECART_COLONNES) / (LARGEUR_NUMERO + ECART_COLONNES)));
-    const rangees = Math.max(1, Math.floor((h - MARGE_ZONE) / HAUTEUR_RANGEE));
+    const rangees = Math.max(1, Math.floor((h - MARGE_ZONE + MARGE_BASSE_NUMERO) / HAUTEUR_RANGEE));
     return colonnes * rangees;
 }

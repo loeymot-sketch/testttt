@@ -3074,10 +3074,12 @@ export default {
     .pos-tracker-shell > .pos-tracker-grid {
         flex: 1 1 0;
         min-height: 180px;
-        /* Une rangée = la hauteur visible de la grille. Si la largeur impose une seconde rangée de voies
-           (écran étroit, barre latérale rouverte), elle se trouve en faisant défiler la GRILLE, sous une
-           barre qui reste en place — plus jamais la page entière. */
-        grid-auto-rows: 100%;
+        /* Les rangées se PARTAGENT la hauteur visible. Si la largeur impose une seconde rangée de voies (1280 px,
+           1024 px, barre latérale rouverte), les deux rangées tiennent à l'écran, chacune avec sa propre liste
+           qui défile : aucune voie n'est cachée sous le bas de l'écran. (Relecture adverse 2026-12-01 : avec
+           une rangée = toute la hauteur, « LIVRÉS » à 1280×720 et « EN LIVRAISON » + « LIVRÉS » à 1024×768
+           n'étaient visibles qu'en faisant défiler la grille, sans aucun signe à l'écran.) */
+        grid-auto-rows: minmax(150px, 1fr);
         /* Les cinq voies ont la même hauteur — celle de l'écran — qu'elles soient vides ou pleines : un
            couloir, pas une boîte qui change de taille à chaque commande. */
         align-items: stretch;
@@ -3088,7 +3090,8 @@ export default {
         padding: 6px;
         margin: -6px;
     }
-    .pos-tracker-shell > .pos-tracker-grid > .pos-tracker-col { max-height: 100%; }
+    /* `min-height: 0` : le plancher général de 280 px dépassait d'une rangée partagée (223 px à 1280×720). */
+    .pos-tracker-shell > .pos-tracker-grid > .pos-tracker-col { max-height: 100%; min-height: 0; }
     .pos-tracker-shell > .pos-tracker-stale {
         flex: 0 1 auto;
         max-height: 45%;
