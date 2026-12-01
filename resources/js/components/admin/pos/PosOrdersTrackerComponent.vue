@@ -9,9 +9,15 @@
     <section class="pos-tracker-shell" data-pos-tracker-shell>
         <ConnectionStatusBanner suppress-transient suppress-session-invalid />
 
-        <header class="pos-tracker-bar">
+        <!-- [ÉCRANS CAISSE COMPACTS 2026-11-24 · propriétaire « récupérer un maximum de place »]
+             La barre mesurait 267 px à 1366 px (« Retour caisse » seul sur une quatrième rangée) et 178 px à
+             1920 : les voies ne commençaient qu'à y=435 sur 768. Elle est maintenant découpée en QUATRE blocs
+             qui se suivent sur une ligne et ne passent dessous que BLOC PAR BLOC, jamais bouton par bouton :
+               1. titre + compteurs   2. recherche   3. filtre de canal   4. les cinq actions.
+             Le surtitre « Caisse Le Cayenne » (11 px, décoratif, sans lien ni compteur) n'est plus rendu : le
+             logo de la barre du haut dit déjà où l'on est. Aucun bouton, compteur ni filtre n'est retiré. -->
+        <header class="pos-tracker-bar" data-testid="tracker-barre">
             <div class="pos-tracker-bar-left min-w-0">
-                <p class="pos-tracker-eyebrow">Caisse Le Cayenne</p>
                 <h1 class="pos-tracker-title">{{ $t('pos.tracker.title') }}</h1>
                 <div class="pos-tracker-status-row">
                     <!-- [FIX-6 / A-014 2026-08-25] Accord au singulier. L'écran affichait
@@ -83,10 +89,16 @@
                     </button>
                     <!-- [CAISSE-HEALTH 2026-07-30] Santé système au cœur de la vue d'ensemble : l'opérateur
                          voit une dégradation temps réel/fiscale AVANT de perdre des commandes en silence. -->
-                    <pos-system-health-pill />
+                    <!-- [ÉCRANS CAISSE COMPACTS 2026-11-24] Enveloppe de mise en page : « Système OK » reste une
+                         pastille parmi les compteurs ; une alerte (message long) prend SA ligne, sous les
+                         commandes, au lieu de casser la barre en quatre rangées. -->
+                    <span class="pos-tracker-sante" data-testid="tracker-sante">
+                        <pos-system-health-pill />
+                    </span>
                 </div>
             </div>
             <div class="pos-tracker-bar-right">
+                <div class="pos-tracker-bar-filtres" data-testid="tracker-barre-filtres">
                 <div class="pos-tracker-search">
                     <i class="lab lab-search-normal" aria-hidden="true"></i>
                     <input
@@ -117,6 +129,8 @@
                         <span>{{ src.label }}</span>
                     </button>
                 </div>
+                </div>
+                <div class="pos-tracker-bar-actions" data-testid="tracker-barre-actions">
                 <!-- [FLYER PROMO 2026-08-08] Ticket promo depuis la CAISSE : l'exploitant
                      voit arriver une commande plateforme et imprime le ticket sans
                      changer d'écran. Le nom se pré-remplit depuis la commande quand on
@@ -169,6 +183,7 @@
                     <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                     {{ $t('pos.tracker.back_to_pos') }}
                 </router-link>
+                </div>
             </div>
         </header>
 
@@ -184,22 +199,6 @@
         <div v-if="!realtimeConnected && !isDevEnv" class="pos-tracker-rt-warn" role="status">
             {{ $t('pos.tracker.realtime_lost') }}
         </div>
-
-        <!--
-          [S2 F1 révisé 2026-07-29] Ce board ne montre que LE JOUR. S'il reste des
-          commandes à encaisser plus anciennes (elles vivent dans la file
-          all-time /admin/encaissement), on l'annonce ici — sans les rapatrier
-          dans les colonnes, ce qui écraserait le signal du jour et volerait
-          leurs cartes aux voies « Prêts » / « Livrés ».
-        -->
-        <router-link
-            v-if="olderPendingCount > 0"
-            :to="{ name: 'admin.encaissement' }"
-            class="pos-tracker-older-pending"
-            data-testid="tracker-older-pending"
-        >
-            💶 {{ $t('pos.tracker.older_pending', { count: olderPendingCount }) }}
-        </router-link>
 
         <div class="pos-tracker-grid" :aria-busy="loading ? 'true' : 'false'">
             <article
@@ -224,6 +223,29 @@
                         {{ col.orders.length }}
                     </span>
                 </header>
+
+                <!--
+                  [S2 F1 révisé 2026-07-29] Ce board ne montre que LE JOUR. S'il reste des
+                  commandes à encaisser plus anciennes (elles vivent dans la file
+                  all-time /admin/encaissement), on l'annonce ici — sans les rapatrier
+                  dans les colonnes, ce qui écraserait le signal du jour et volerait
+                  leurs cartes aux voies « Prêts » / « Livrés ».
+
+                  [ÉCRANS CAISSE COMPACTS 2026-11-24] Ce rappel était un bandeau pleine largeur AU-DESSUS des
+                  cinq voies : 52 px pris à chacune pour une information qui ne concerne que l'encaissement.
+                  Il vit maintenant EN TÊTE de la voie « À encaisser » — la seule dont il parle —, même lien,
+                  même texte, même repère de test, toujours visible sans défilement (il est hors de la zone
+                  qui défile). Il y côtoie le compteur de la voie, ce qui règle aussi l'ancienne ambiguïté
+                  « 0 à encaisser » / « N hors de ce tableau » relevée par l'audit AB-002.
+                -->
+                <router-link
+                    v-if="col.id === 'accept' && olderPendingCount > 0"
+                    :to="{ name: 'admin.encaissement' }"
+                    class="pos-tracker-older-pending"
+                    data-testid="tracker-older-pending"
+                >
+                    💶 {{ $t('pos.tracker.older_pending', { count: olderPendingCount }) }}
+                </router-link>
 
                 <div class="pos-tracker-col-body" v-if="col.orders.length > 0">
                     <transition-group name="pos-tracker-card" tag="div" class="pos-tracker-cards">
@@ -3019,52 +3041,116 @@ export default {
     --pos-tracker-blue: #1d4ed8;
     --pos-tracker-blue-soft: #dbeafe;
 
-    min-height: 100dvh;
+    /* [ÉCRANS CAISSE COMPACTS 2026-11-24] `min-height: 100dvh` sous les 84 px de marge haute de `.db-main`
+       (elle-même haute de 100vh) faisait défiler la page de 104 px EN PERMANENCE, même sans une seule
+       commande. `100 %` se résout sur la zone utile de `.db-main` : la coquille remplit l'écran, pas plus. */
+    min-height: 100%;
     background: var(--pos-tracker-bg);
-    padding: var(--pos-v5-space-4) var(--pos-v5-space-5) var(--pos-v5-space-6);
+    padding: 8px 16px 16px;
     color: var(--pos-tracker-text);
     font-family: var(--pos-v5-font-sans);
 }
 
+/* [ÉCRANS CAISSE COMPACTS 2026-11-24] Écran d'exploitation (poste large) : la coquille est une COLONNE de la
+   hauteur exacte de l'écran, la barre garde sa hauteur et les voies prennent tout le reste. Il n'y a plus qu'UN
+   défilement — celui de la voie pleine. Avant, une voie plafonnée à `100dvh - 160px` sous une barre de 267 px
+   débordait de l'écran : défilement de page PLUS défilement de voie.
+   · `margin-top: -16px` : `.db-main` réserve 84 px pour une barre du haut qui en mesure 59 (même constat que
+     la caisse et l'écran cuisine). Corrigé ICI, dans la page, pas dans la feuille commune.
+   · Sous 1024 px de large ou 600 px de haut, rien de ceci ne s'applique : la page défile comme avant. */
+@media (min-width: 1024px) and (min-height: 600px) {
+    .pos-tracker-shell {
+        display: flex;
+        flex-direction: column;
+        margin-top: -16px;
+        height: calc(100% + 16px);
+        min-height: 0;
+        /* Soupape : panneau « en souffrance » ouvert sur un écran bas. `overflow-x` déclaré, sinon il est
+           recalculé en `auto` (CSS Overflow 3) et l'écran redevient un défileur horizontal. */
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+    .pos-tracker-shell > * { flex: 0 0 auto; }
+    .pos-tracker-shell > .pos-tracker-grid {
+        flex: 1 1 0;
+        min-height: 180px;
+        /* Une rangée = la hauteur visible de la grille. Si la largeur impose une seconde rangée de voies
+           (écran étroit, barre latérale rouverte), elle se trouve en faisant défiler la GRILLE, sous une
+           barre qui reste en place — plus jamais la page entière. */
+        grid-auto-rows: 100%;
+        /* Les cinq voies ont la même hauteur — celle de l'écran — qu'elles soient vides ou pleines : un
+           couloir, pas une boîte qui change de taille à chaque commande. */
+        align-items: stretch;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        /* Réserve pour le halo des voies qui pulsent, que `overflow` rognerait au ras de la grille. */
+        padding: 6px;
+        margin: -6px;
+    }
+    .pos-tracker-shell > .pos-tracker-grid > .pos-tracker-col { max-height: 100%; }
+    .pos-tracker-shell > .pos-tracker-stale {
+        flex: 0 1 auto;
+        max-height: 45%;
+        overflow-y: auto;
+    }
+}
+
+/* [ÉCRANS CAISSE COMPACTS 2026-11-24] Quatre blocs sur une ligne (58 px à 1920) : titre + compteurs, recherche,
+   filtre de canal, actions. Quand la largeur manque, un BLOC entier passe dessous — jamais un bouton isolé
+   comme « Retour caisse » le faisait. Recherche et filtre sont deux blocs distincts à dessein : avec six
+   canaux actifs, « recherche + filtre » soudés (741 px) et les actions (623 px) ne tenaient pas ensemble à
+   1366 px et la barre montait à trois rangées ; séparés, ils se rangent en deux. */
 .pos-tracker-bar {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--pos-v5-space-4) var(--pos-v5-space-6);
-    padding: var(--pos-v5-space-3) var(--pos-v5-space-5);
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px 12px;
+    padding: 8px 14px;
     border-radius: var(--pos-v5-radius-lg);
     background: var(--pos-tracker-card-bg);
     border: 1px solid var(--pos-tracker-border);
     border-left: 4px solid var(--pos-v5-brand-red);
     box-shadow: var(--pos-v5-shadow-md);
-    margin-bottom: var(--pos-v5-space-4);
+    margin-bottom: 10px;
 }
 
-.pos-tracker-eyebrow {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    color: var(--pos-tracker-muted);
-    text-transform: uppercase;
-    margin: 0 0 4px;
+/* Titre et compteurs sont des éléments DIRECTS de la barre (les deux enveloppes d'origine ne sont plus des
+   boîtes) : la recherche peut ainsi finir la ligne du titre au lieu d'en ouvrir une nouvelle. */
+.pos-tracker-bar-left {
+    display: contents;
 }
 
 .pos-tracker-title {
-    font-size: 22px;
+    font-size: 18px;
     font-weight: 700;
     color: var(--pos-tracker-text);
-    margin: 0 0 6px;
+    margin: 0;
     line-height: 1.1;
+    white-space: nowrap;
 }
 
 .pos-tracker-status-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px 16px;
+    display: contents;
     font-size: 13px;
     color: var(--pos-tracker-muted);
+}
+
+/* Santé du système. Tout va bien : une pastille parmi les compteurs. Alerte (ambre ou rouge, phrase longue) :
+   elle prend une ligne entière EN BAS de la barre — visible, lisible en entier, et sans repousser la
+   recherche, le filtre ni les actions. `:has()` : sans lui (navigateur ancien) l'alerte reste simplement à sa
+   place d'origine, parmi les compteurs. */
+.pos-tracker-sante {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
+}
+/* Pastille pas encore chargée : l'enveloppe vide ne doit pas réserver un intervalle. */
+.pos-tracker-sante:empty { display: none; }
+.pos-tracker-sante:has(.pos-health-pill:not([data-tone="ok"])) {
+    order: 2;
+    flex: 0 0 100%;
 }
 
 .pos-tracker-status-row strong {
@@ -3105,11 +3191,24 @@ export default {
     background: #CFFAFE;
 }
 
+/* L'ancien bloc de droite n'est plus une boîte : ses deux groupes sont des éléments directs de la barre. */
 .pos-tracker-bar-right {
+    display: contents;
+}
+/* Recherche et filtre de canal : deux blocs directs de la barre (cf. note en tête de `.pos-tracker-bar`). */
+.pos-tracker-bar-filtres {
+    display: contents;
+}
+/* Les cinq actions, soudées, calées à droite — « Retour caisse » reste le dernier, au même endroit que sur
+   les autres pages de la caisse. */
+.pos-tracker-bar-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
     flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+    margin-left: auto;
+    min-width: 0;
 }
 
 .pos-tracker-search {
@@ -3124,6 +3223,8 @@ export default {
        dans 200 px (un « Rechercher par N° ou client » exigeait 252 px et faisait passer « Retour caisse »
        à la ligne dès 1366 px — relevé par la revue adverse). */
     min-width: 200px;
+    min-height: 40px;
+    flex: 0 1 200px;
 }
 
 .pos-tracker-search i {
@@ -3157,6 +3258,8 @@ export default {
 
 .pos-tracker-source-tabs {
     display: inline-flex;
+    flex-wrap: wrap;
+    max-width: 100%;
     background: #F7F7FC;
     border: 1px solid var(--pos-tracker-border);
     border-radius: 10px;
@@ -3167,7 +3270,9 @@ export default {
 .pos-tracker-source-tab {
     background: transparent;
     border: 0;
-    padding: 6px 10px;
+    min-height: 32px;
+    padding: 0 8px;
+    white-space: nowrap;
     border-radius: 7px;
     font-size: 12px;
     font-weight: 600;
@@ -3199,10 +3304,12 @@ export default {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 8px 14px;
+    min-height: 40px;
+    padding: 0 10px;
     border-radius: 10px;
     font-size: 13px;
     font-weight: 600;
+    white-space: nowrap;
     border: 1px solid var(--pos-tracker-border);
     background: #fff;
     color: var(--pos-tracker-text);
@@ -3263,7 +3370,8 @@ export default {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 14px;
+    gap: 8px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--pos-tracker-border);
     flex-shrink: 0;
 }
@@ -4022,16 +4130,20 @@ export default {
 }
 
 /* [S2 F1 révisé 2026-07-29] Bandeau « anciennes commandes à encaisser ». */
+/* [ÉCRANS CAISSE COMPACTS 2026-11-24] Le rappel vit en tête de la voie « À encaisser » (cf. gabarit) : hors de
+   la zone qui défile (`flex-shrink: 0`), donc toujours visible, et il ne coûte plus 52 px aux cinq voies. */
 .pos-tracker-older-pending {
     display: block;
-    margin: 0 0 10px;
-    padding: 8px 12px;
+    flex-shrink: 0;
+    margin: 8px 10px 0;
+    padding: 6px 10px;
     border-radius: 8px;
     background: #fff7ed;
     border: 1px solid #fed7aa;
     color: #9a3412;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
+    line-height: 1.3;
 }
 .pos-tracker-older-pending:hover { background: #ffedd5; }
 

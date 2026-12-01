@@ -1,28 +1,17 @@
 <template>
     <LoadingComponent :props="loading" />
-    <div class="row">
-        <div class="col-12">
-            <BreadcrumbComponent />
-        </div>
+    <!-- [ÉCRANS CAISSE COMPACTS 2026-11-24 · propriétaire « récupérer un maximum de place »]
+         Mesuré à 1366×768 : le premier ticket commençait à y=495 (64 % de l'écran) et « Encaisser » était coupé
+         par le bas de l'écran. Au-dessus de lui : fil d'Ariane 62 px, navigation 117, en-tête de carte 83,
+         onglets 56, phrase d'aide 32. Ce qui change, sans rien retirer de ce que le caissier peut faire :
+           · le fil d'Ariane « Tableau de bord / Encaissement » n'est plus rendu ICI — le nom de la page est
+             déjà porté par l'accès actif de la navigation et par le titre de la carte ;
+           · titre, compteur, onglets, purge et « Actualiser » partagent UNE ligne ;
+           · la phrase d'aide de l'onglet devient une note d'une ligne. -->
+    <div class="row enc-page">
         <div class="col-12">
             <CaisseSecondaryNav current="encaissement" />
-        </div>
-        <div class="col-12">
             <div class="db-card enc-card">
-                <div class="db-card-header border-none enc-header">
-                    <div>
-                        <h3 class="db-card-title">{{ $t('menu.encaissement') }}</h3>
-                        <p class="enc-subtitle">{{ $t('label.encaisser_queue_subtitle') }}</p>
-                    </div>
-                    <div class="enc-header-actions">
-                        <span class="enc-count-chip">{{ orders.length }}</span>
-                        <button class="db-btn py-2 text-white bg-primary" @click.prevent="fetchPending">
-                            <i class="lab lab-refresh-line lab-font-size-16"></i>
-                            <span>{{ $t('button.refresh') }}</span>
-                        </button>
-                    </div>
-                </div>
-
                 <!--
                   [GOAL CAISSE/CUISINE #3 2026-10-02] File « en attente d'encaissement » : par DÉFAUT la
                   journée de service courante seulement (nouveau jour = liste vide). Les commandes d'hier et
@@ -30,7 +19,14 @@
                   (une par une ou toutes), après confirmation. Une purge ANNULE (jamais de suppression d'une
                   commande payée / fiscalisée) et laisse une trace d'audit.
                 -->
-                <div class="enc-scope-bar" role="tablist" :aria-label="$t('label.enc_scope_aria')">
+                <div class="enc-scope-bar enc-header" data-testid="enc-barre">
+                    <div class="enc-titre">
+                        <h3 class="db-card-title" :title="$t('label.encaisser_queue_subtitle')">{{ $t('menu.encaissement') }}</h3>
+                        <span class="enc-count-chip" data-testid="enc-count">{{ orders.length }}</span>
+                        <!-- Le sous-titre reste dans la page pour les lecteurs d'écran ; à l'œil, il répétait le titre. -->
+                        <p class="enc-subtitle enc-hors-ecran">{{ $t('label.encaisser_queue_subtitle') }}</p>
+                    </div>
+                    <div class="enc-scope-tabs" role="tablist" :aria-label="$t('label.enc_scope_aria')">
                     <button
                         type="button" role="tab" class="enc-scope-tab"
                         :class="{ 'is-active': scope === 'today' }"
@@ -56,6 +52,8 @@
                         data-testid="enc-scope-missed"
                         @click="setScope('missed')"
                     >{{ $t('label.enc_scope_missed') }}</button>
+                    </div>
+                    <div class="enc-header-actions">
                     <button
                         v-if="scope === 'previous' && orders.length > 0"
                         type="button"
@@ -72,9 +70,14 @@
                         data-testid="enc-purge-phone"
                         @click="askPurgePhoneToday"
                     >{{ $t('label.enc_purge_phone', { n: phoneOrders.length }) }}</button>
+                        <button class="db-btn enc-refresh-btn text-white bg-primary" data-testid="enc-refresh" @click.prevent="fetchPending">
+                            <i class="lab lab-refresh-line lab-font-size-16"></i>
+                            <span>{{ $t('button.refresh') }}</span>
+                        </button>
+                    </div>
                 </div>
-                <p v-if="scope === 'previous'" class="enc-scope-hint" data-testid="enc-previous-hint">{{ $t('label.enc_previous_hint') }}</p>
-                <p v-if="scope === 'missed'" class="enc-scope-hint" data-testid="enc-missed-hint">{{ $t('label.enc_missed_hint') }}</p>
+                <p v-if="scope === 'previous'" class="enc-scope-hint" data-testid="enc-previous-hint" :title="$t('label.enc_previous_hint')">{{ $t('label.enc_previous_hint') }}</p>
+                <p v-if="scope === 'missed'" class="enc-scope-hint" data-testid="enc-missed-hint" :title="$t('label.enc_missed_hint')">{{ $t('label.enc_missed_hint') }}</p>
 
                 <div class="enc-body">
                     <!-- [GOAL REMARQUES 2026-10-03 · R-059] Commandes ratées : LECTURE SEULE, aucun bouton. -->
@@ -143,7 +146,14 @@
                               armé s'affiche sur une bande dédiée sous l'en-tête : plus aucun
                               recouvrement possible, quelle que soit la largeur du libellé.
                             -->
+                            <!-- [ÉCRANS CAISSE COMPACTS 2026-11-24] La croix sortait de 9 px de la carte dès que le numéro
+                                 court comptait 5 caractères ET portait un badge de date (mesuré sur 7 cartes sur 8 dans
+                                 « Jours précédents ») : la ligne n'avait ni retrait ni repli. Les repères d'identification
+                                 forment maintenant UN groupe qui passe à la ligne quand la place manque ; la croix reste
+                                 un élément normal de la ligne (jamais en `position:absolute`, cf. HEAL visuel ci-dessus),
+                                 de largeur fixe, en haut à droite, DANS la carte. -->
                             <div class="enc-ticket-top">
+                                <div class="enc-ticket-ident">
                                 <span class="enc-origin-badge" :class="originBadge(order).cls">
                                     {{ originBadge(order).label }}
                                 </span>
@@ -170,6 +180,7 @@
                                     class="enc-queue-date-badge"
                                     :data-testid="`enc-scheduled-${order.id}`"
                                 >⏰ {{ order.delivery_time }}</span>
+                                </div>
                                 <button
                                     class="enc-cancel-x"
                                     :class="{ 'enc-cancel-x--armed': pendingCancelId === order.id }"
@@ -306,7 +317,6 @@
 
 <script>
 import LoadingComponent from "../components/LoadingComponent";
-import BreadcrumbComponent from "../components/BreadcrumbComponent";
 import CaisseSecondaryNav from "../pos/CaisseSecondaryNav.vue";
 import PosCounterCollectModal from "../pos/PosCounterCollectModal.vue";
 import PosQuestionImpressionTicket from "../pos/PosQuestionImpressionTicket.vue";
@@ -337,7 +347,6 @@ export default {
     components: {
         CaisseSecondaryNav,
         LoadingComponent,
-        BreadcrumbComponent,
         PosCounterCollectModal,
         PosQuestionImpressionTicket,
     },
@@ -761,9 +770,25 @@ export default {
 
 <style scoped>
 /* [GOAL #3 2026-10-02] Filtre « Aujourd'hui | Jours précédents » + purge. Texte ≥ 7:1, cibles ≥ 44 px. */
-.enc-scope-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem var(--pos-v5-space-5) 0; flex-wrap: wrap; }
+/* [ÉCRANS CAISSE COMPACTS 2026-11-24] La barre porte AUSSI le titre, le compteur et « Actualiser » : une ligne
+   de 60 px au lieu de deux blocs (83 + 56). `flex-wrap` reste le repli des écrans étroits et du long bouton
+   « Supprimer les commandes téléphone » — rien n'est rogné, le groupe d'actions passe simplement dessous. */
+.enc-scope-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem; flex-wrap: wrap; }
+.enc-titre { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.enc-scope-tabs { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.enc-hors-ecran {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+    overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap;
+}
+/* La page démarre 16 px plus haut : `.db-main` réserve 84 px pour une barre du haut qui en mesure 59 (même
+   constat que la caisse et l'écran cuisine, qui ont chacun leur règle). Posé ICI, sur la page, pas dans la
+   feuille commune ; écrans larges seulement — sous 1024 px les paliers mobiles gardent leurs marges.
+   `-0.75rem` est la marge d'origine de `.row`. */
+@media (min-width: 1024px) {
+    .enc-page { margin-top: calc(-0.75rem - 16px); }
+}
 .enc-scope-tab {
-    min-height: 44px; padding: 0 1.1rem; border-radius: 9999px; border: 2px solid #111827;
+    min-height: 44px; padding: 0 0.75rem; border-radius: 9999px; border: 2px solid #111827;
     background: #fff; color: #111827; font-weight: 700; display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer;
 }
 .enc-scope-tab.is-active { background: #111827; color: #fff; }
@@ -772,10 +797,13 @@ export default {
     border-radius: 9999px; background: #B91C1C; color: #fff; font-size: 0.8rem; font-weight: 800; font-variant-numeric: tabular-nums;
 }
 .enc-purge-all-btn {
-    margin-inline-start: auto; min-height: 44px; padding: 0 1.1rem; border-radius: 0.5rem; border: 2px solid #7F1D1D;
+    min-height: 44px; padding: 0 0.85rem; border-radius: 0.5rem; border: 2px solid #7F1D1D;
     background: #7F1D1D; color: #fff; font-weight: 700; cursor: pointer;
 }
-.enc-scope-hint { padding: 0.5rem var(--pos-v5-space-5) 0; color: #374151; font-size: 0.9rem; }
+/* [ÉCRANS CAISSE COMPACTS 2026-11-24] Note d'une ligne (19 px) au lieu d'une rangée de 32 px — 56 px sur
+   « Ratées », où la phrase passait sur deux lignes. Le texte complet reste lisible : il tient sur une ligne
+   dès 1366 px et se replie (jamais de troncature) en dessous. */
+.enc-scope-hint { padding: 0.3rem 1rem 0; color: #374151; font-size: 0.78rem; line-height: 1.3; }
 /* [GOAL REMARQUES 2026-10-03 · R-059] Commandes ratées : liste sobre, en lecture seule. */
 .enc-missed { display: flex; flex-direction: column; gap: 0.6rem; }
 .enc-missed-row { border: 1px solid #E5E7EB; border-inline-start: 4px solid #9CA3AF; border-radius: 0.5rem; padding: 0.6rem 0.9rem; background: #FFFFFF; }
@@ -808,34 +836,34 @@ export default {
     overflow: hidden;
 }
 .enc-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     background: linear-gradient(180deg, var(--pos-v5-brand-red-faint), var(--pos-v5-bg-panel) 80%);
     border-bottom: 1px solid var(--pos-v5-border);
-    padding: var(--pos-v5-space-4) var(--pos-v5-space-5);
 }
 .db-card-title {
     font-family: var(--pos-v5-font-sans);
-    font-size: var(--pos-v5-text-h5);
+    font-size: 1.05rem;
     font-weight: var(--pos-v5-weight-extrabold);
     color: var(--pos-v5-ink);
+    white-space: nowrap;
 }
-.enc-subtitle { color: var(--pos-v5-ink-soft); font-size: 0.85rem; margin-top: 0.15rem; }
-.enc-header-actions { display: flex; align-items: center; gap: 0.75rem; }
+.enc-subtitle { color: var(--pos-v5-ink-soft); font-size: 0.85rem; }
+/* Purge (quand elle existe) + « Actualiser » : toujours poussés à droite, ensemble. */
+.enc-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-inline-start: auto; }
+.enc-refresh-btn { min-height: 44px; padding: 0 0.8rem; }
 .enc-count-chip {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 2.2rem;
-    height: 2.2rem;
+    min-width: 2rem;
+    height: 2rem;
+    padding: 0 0.45rem;
     border-radius: 9999px;
     background: var(--pos-v5-brand-red);
     color: #fff;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
 }
-.enc-body { padding: var(--pos-v5-space-5); }
+.enc-body { padding: 0.75rem 1rem 1rem; }
 .enc-empty { text-align: center; padding: 3rem 1rem; color: var(--pos-v5-ink-soft); }
 .enc-empty-icon { font-size: 2.5rem; }
 .enc-empty-title { margin-top: 0.75rem; font-size: 1.05rem; font-weight: 600; }
@@ -844,6 +872,10 @@ export default {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
     gap: 1rem;
+    /* [ÉCRANS CAISSE COMPACTS 2026-11-24] Chaque carte garde SA hauteur. Sans ceci, toutes les cartes d'une
+       rangée s'étiraient à la plus haute : « 1× Frites Seules » mesurait 356 px parce que sa voisine portait
+       une composition de huit lignes, et « Encaisser » descendait sous le bas de l'écran pour rien. */
+    align-items: start;
 }
 .enc-ticket {
     border: 1px solid var(--pos-v5-border);
@@ -904,7 +936,11 @@ export default {
 .enc-cancel-no { background: #fff; color: #6b6b6b; border: 1px solid var(--pos-v5-border); }
 /* Bouton de nettoyage des journées passées : neutre tant qu'il n'a pas compté,
    rouge une fois qu'il annonce un nombre — le second clic est destructif. */
-.enc-ticket-top { display: flex; align-items: center; justify-content: space-between; }
+.enc-ticket-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.4rem; }
+/* [ÉCRANS CAISSE COMPACTS 2026-11-24] Origine · numéro · date · créneau : un groupe SOUPLE (`min-width: 0`) qui
+   se replie sur une seconde ligne quand la carte est étroite, au lieu de pousser la croix hors de la carte. */
+.enc-ticket-ident { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.35rem; min-width: 0; flex: 1 1 auto; }
+.enc-ticket-ident .enc-queue-date-badge { margin-left: 0; }
 .enc-origin-badge {
     display: inline-flex;
     align-items: center;
@@ -968,7 +1004,10 @@ export default {
        hauteur de contenu depuis qu'elles portent la composition. Sans ça, le
        montant et le bouton « Encaisser » flottaient à des hauteurs différentes
        d'une carte à l'autre — or c'est la ligne que le caissier vise. On les
-       pousse au bas de la carte (`.enc-ticket` est déjà un flex colonne). */
+       pousse au bas de la carte (`.enc-ticket` est déjà un flex colonne).
+       [ÉCRANS CAISSE COMPACTS 2026-11-24] Depuis `align-items: start` sur la grille, une carte
+       n'est plus étirée : ce `auto` vaut zéro et « Encaisser » suit directement le contenu de SA
+       carte. Conservé : il redevient utile si une carte reçoit un jour une hauteur imposée. */
     margin-top: auto;
     padding-top: 0.6rem;
     border-top: 1px dashed var(--pos-v5-border);

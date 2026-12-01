@@ -3,34 +3,39 @@
     <div class="col-12">
         <CaisseSecondaryNav current="historique" />
         <div class="db-card">
-            <div class="db-card-header border-none">
+            <!-- [ÉCRANS CAISSE COMPACTS 2026-11-24 · propriétaire « récupérer un maximum de place »] Mesuré à
+                 1366×768 : la première ligne commençait à y=440 et moins de six lignes étaient visibles. Titre,
+                 filtres rapides, taille de page et « Filtrer » partagent maintenant UNE ligne (53 px au lieu de
+                 69 + 49) ; les lignes du tableau passent de 57 à 44 px. Rien n'est retiré. -->
+            <div class="db-card-header border-none hist-header">
                 <h3 class="db-card-title">{{ $t('menu.historique') }}</h3>
+
+                <!--
+                  [S2 V4 2026-07-29] Filtres rapides TOUJOURS visibles.
+                  Audit navigation : « voir les commandes annulées » et « filtrer par
+                  date » coûtaient 5 clics chacun (ouvrir l'accordéon Filtrer → choisir
+                  → Rechercher). Ces 4 chips appliquent le filtre à la volée depuis
+                  l'écran, soit 1 clic. Elles pilotent les MÊMES `props.search` que le
+                  formulaire complet (aucune logique de filtrage dupliquée) et restent
+                  synchronisées avec lui via `activeQuickFilter`.
+                -->
+                <div class="hist-quick-filters" role="group" :aria-label="$t('menu.historique')">
+                    <button
+                        v-for="chip in quickFilters"
+                        :key="chip.id"
+                        type="button"
+                        class="hist-chip"
+                        :class="{ 'hist-chip--on': activeQuickFilter === chip.id }"
+                        :aria-pressed="activeQuickFilter === chip.id ? 'true' : 'false'"
+                        :data-testid="`historique-chip-${chip.id}`"
+                        @click="applyQuickFilter(chip.id)"
+                    >{{ chip.label }}</button>
+                </div>
+
                 <div class="db-card-filter">
                     <TableLimitComponent :method="list" :search="props.search" :page="paginationPage" />
                     <FilterComponent @click.prevent="handleSlide('historique-filter')" />
                 </div>
-            </div>
-
-            <!--
-              [S2 V4 2026-07-29] Filtres rapides TOUJOURS visibles.
-              Audit navigation : « voir les commandes annulées » et « filtrer par
-              date » coûtaient 5 clics chacun (ouvrir l'accordéon Filtrer → choisir
-              → Rechercher). Ces 4 chips appliquent le filtre à la volée depuis
-              l'écran, soit 1 clic. Elles pilotent les MÊMES `props.search` que le
-              formulaire complet (aucune logique de filtrage dupliquée) et restent
-              synchronisées avec lui via `activeQuickFilter`.
-            -->
-            <div class="hist-quick-filters" role="group" :aria-label="$t('menu.historique')">
-                <button
-                    v-for="chip in quickFilters"
-                    :key="chip.id"
-                    type="button"
-                    class="hist-chip"
-                    :class="{ 'hist-chip--on': activeQuickFilter === chip.id }"
-                    :aria-pressed="activeQuickFilter === chip.id ? 'true' : 'false'"
-                    :data-testid="`historique-chip-${chip.id}`"
-                    @click="applyQuickFilter(chip.id)"
-                >{{ chip.label }}</button>
             </div>
 
             <div class="table-filter-div" id="historique-filter">
@@ -604,6 +609,17 @@ export default {
     border-bottom: 1px solid var(--pos-v5-border);
     padding: var(--pos-v5-space-4) var(--pos-v5-space-5);
 }
+/* [ÉCRANS CAISSE COMPACTS 2026-11-24] Titre · filtres rapides · taille de page · « Filtrer » sur UNE ligne.
+   `flex-wrap` (hérité de `.db-card-header`) reste le repli des écrans étroits : les filtres passent dessous,
+   aucun n'est rogné. Le sélecteur compte deux classes pour passer devant `:deep(.db-card-header)`. */
+.db-card .hist-header {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0.5rem 0.9rem;
+    padding: 0.5rem 1rem;
+}
+.hist-header .db-card-filter { margin-inline-start: auto; align-items: center; }
 :deep(.db-card-title) {
     font-family: var(--pos-v5-font-sans);
     font-size: var(--pos-v5-text-h5);
@@ -694,12 +710,16 @@ export default {
 .hist-quick-filters {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    padding: 0 1rem 0.85rem;
+    align-items: center;
+    gap: 0.4rem;
+    /* [ÉCRANS CAISSE COMPACTS 2026-11-24] Sur la ligne du titre : plus de rangée dédiée (49 px). */
+    padding: 0;
 }
 .hist-chip {
     border-radius: 999px;
-    padding: 0.3rem 0.85rem;
+    /* Cible de 36 px : c'est un écran tactile, et la rangée ne coûte plus rien en hauteur. */
+    min-height: 36px;
+    padding: 0 0.85rem;
     font-size: 0.8rem;
     font-weight: 600;
     background: var(--pos-v5-bg-subtle, #f4f4f6);
@@ -763,6 +783,17 @@ export default {
        table tient sur les deux gabarits du parc. */
     padding-left: 6px;
     padding-right: 6px;
+}
+/* [ÉCRANS CAISSE COMPACTS 2026-11-24] Lignes de 44 px au lieu de 57 : dix commandes tiennent à l'écran à
+   1366×768 là où moins de six se voyaient. La hauteur est portée par la pastille « N° file » (32 px) : on
+   retire donc de la MARGE (12 → 5 px), pas du contenu ni de la taille du texte. */
+.hist-table .db-table-body-td {
+    padding-top: 5px;
+    padding-bottom: 5px;
+}
+.hist-table .db-table-head-th {
+    padding-top: 8px;
+    padding-bottom: 8px;
 }
 
 /*
