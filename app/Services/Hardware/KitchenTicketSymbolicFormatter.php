@@ -1020,6 +1020,21 @@ final class KitchenTicketSymbolicFormatter
     }
 
     /**
+     * [BOISSONS LIVREUR 2026-12-01] Noms des boissons de formule écrites par la borne dans l'instruction
+     * (« Formule : Menu complet (frites + boisson) (Hawaï 33cl) »). Lecture seule : même règle que
+     * {@see self::extractFormuleDrinkLines()}, sans son préfixe « BOISSON: ».
+     *
+     * @return list<string>
+     */
+    public function formuleDrinkNames(string $instruction): array
+    {
+        return array_map(
+            static fn (string $line) => trim((string) preg_replace('/^BOISSON:\s*/u', '', $line)),
+            $this->extractFormuleDrinkLines($instruction)
+        );
+    }
+
+    /**
      * [SAUCES FRITES UBER 2026-11-20 · owner] Un DESSERT de la carte (Glace, Tarte Daim, Tiramisu) ?
      * Mêmes mots que la garde « dessert avant boisson » d'isDrinkItem(), plus ceux de la carte réelle.
      * Un menu ou une formule n'en est jamais un (« Menu … + dessert » reste un menu).

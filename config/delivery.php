@@ -102,6 +102,11 @@ return [
         'qr_print_enabled' => (bool) env('DELIVERY_HANDOVER_QR_PRINT', false),
     ],
 
+    // [ACCÈS LIVREUR 2026-12-01] Lien d'accès par QR : à usage unique, valable peu de temps (la caisse l'affiche, le livreur le scanne).
+    'access' => [
+        'ttl_minutes' => (int) env('DELIVERY_ACCESS_TTL_MINUTES', 15),
+    ],
+
     // Photo de preuve d'arrivée (disque local `public`, dossier relatif).
     'proof_photo' => [
         'directory' => 'delivery-proofs',

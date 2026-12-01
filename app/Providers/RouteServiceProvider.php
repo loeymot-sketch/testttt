@@ -229,7 +229,7 @@ class RouteServiceProvider extends ServiceProvider
         // Même défaut côté caisse (F-ADV-4) : `throttle:30,1` nus partagent UN compteur par utilisateur. 30 suggestions
         // d'adresse suffisaient à faire répondre 429 à « adresse » et « bascule » sans qu'elles aient été appelées.
         // Un seau par route et par utilisateur (repli IP si la session est perdue), mêmes plafonds qu'avant.
-        foreach (['toggle' => 30, 'suggest' => 600, 'quote' => 300, 'address' => 30, 'uber-quote' => 60, 'uber-act' => 30] as $route => $parMinute) {
+        foreach (['toggle' => 30, 'suggest' => 600, 'quote' => 300, 'address' => 30, 'uber-quote' => 60, 'uber-act' => 30, 'cash' => 240, 'cash-act' => 60, 'access' => 30] as $route => $parMinute) {
             RateLimiter::for('pos-delivery-' . $route, function (Request $request) use ($parMinute) {
                 return Limit::perMinute($parMinute)->by((string) ($request->user()?->id ?? $request->ip()));
             });
@@ -626,6 +626,15 @@ class RouteServiceProvider extends ServiceProvider
                 });
             });
         }
+        // [ACCÈS LIVREUR 2026-12-01] Un code à 192 bits ne se devine pas ; le plafond par IP et le plafond global ne sont là que contre le bruit.
+        RateLimiter::for('delivery-access-redeem', function (Request $request) {
+            $tooMany = fn () => response()->json(['status' => false, 'message' => 'Trop de tentatives. Patientez une minute.', 'retry_after' => 60], 429);
+
+            return [
+                Limit::perMinute(20)->by('dar:'.$request->ip())->response($tooMany),
+                Limit::perMinute(120)->by('dar-global')->response($tooMany),
+            ];
+        });
         foreach (['delivery-handover-resolve' => 30, 'delivery-handover-confirm' => 20] as $name => $perMinute) {
             RateLimiter::for($name, function (Request $request) use ($name, $perMinute) {
                 $who = $request->user()?->getAuthIdentifier();

@@ -2112,6 +2112,15 @@ Route::prefix('admin')->name('admin.')->middleware(['installed', 'apiKey', 'auth
         Route::post('/uber/quote', [\App\Http\Controllers\Admin\PosDeliveryController::class, 'uberQuote'])->middleware('throttle:pos-delivery-uber-quote');
         Route::post('/uber/dispatch', [\App\Http\Controllers\Admin\PosDeliveryController::class, 'uberDispatch'])->middleware('throttle:pos-delivery-uber-act');
         Route::post('/uber/release', [\App\Http\Controllers\Admin\PosDeliveryController::class, 'uberRelease'])->middleware('throttle:pos-delivery-uber-act');
+        // [CAISSE LIVREUR 2026-12-01] L'argent des livreurs vu et réglé depuis la caisse : paie, argent reçu, clôture, validation.
+        // [ACCÈS LIVREUR 2026-12-01] La caisse affiche un QR : le livreur le scanne et arrive connecté sur son espace.
+        Route::post('/couriers/{courier}/access', [\App\Http\Controllers\Frontend\DeliveryAccessController::class, 'issue'])->middleware('throttle:pos-delivery-access');
+        Route::get('/cash', [\App\Http\Controllers\Admin\PosDeliveryCashController::class, 'index'])->middleware('throttle:pos-delivery-cash');
+        Route::post('/cash/{session}/pay', [\App\Http\Controllers\Admin\PosDeliveryCashController::class, 'pay'])->middleware(['throttle:pos-delivery-cash-act', 'idempotency']);
+        Route::post('/cash/{session}/receive', [\App\Http\Controllers\Admin\PosDeliveryCashController::class, 'receive'])->middleware(['throttle:pos-delivery-cash-act', 'idempotency']);
+        Route::post('/cash/{session}/close', [\App\Http\Controllers\Admin\PosDeliveryCashController::class, 'close'])->middleware(['throttle:pos-delivery-cash-act', 'idempotency']);
+        Route::post('/cash/{session}/validate', [\App\Http\Controllers\Admin\PosDeliveryCashController::class, 'validateSession'])->middleware(['throttle:pos-delivery-cash-act', 'idempotency']);
+        Route::post('/cash/movements/{movement}/confirm', [\App\Http\Controllers\Admin\PosDeliveryCashController::class, 'confirm'])->middleware(['throttle:pos-delivery-cash-act', 'idempotency']);
     });
 
     Route::prefix('pos-category')->name('pos-category.')->group(function () {
@@ -2543,11 +2552,15 @@ Route::prefix('frontend')->name('frontend.')->middleware(['installed', 'apiKey',
         // [LIVREUR CAISSE 2026-11-02] « Ma caisse » : récap du service du livreur connecté et clôture (espèces comptées). Un limiteur nommé par route.
         Route::get('/cash', [\App\Http\Controllers\Frontend\DeliveryRunCashController::class, 'show'])->middleware('throttle:delivery-run-cash');
         Route::post('/cash/close', [\App\Http\Controllers\Frontend\DeliveryRunCashController::class, 'close'])->middleware(['throttle:delivery-run-cash-close', 'idempotency']);
+        // [CAISSE LIVREUR 2026-12-01] « J'ai rendu X € au restaurant » (à confirmer par la caisse).
+        Route::post('/cash/handover', [\App\Http\Controllers\Frontend\DeliveryRunCashController::class, 'handover'])->middleware(['throttle:delivery-run-cash-close', 'idempotency']);
     });
 
     // [LIVRAISON QR 2026-11-01] Remise par QR (jeton à usage unique imprimé sur le ticket client d'une livraison). La connexion est
     // dédiée (refuse tout compte qui n'est pas « Delivery Boy » avant d'émettre un jeton court `handover_token`) ; les routes
     // suivantes n'acceptent QUE ce jeton. Un limiteur nommé par route (docs/LIVRAISON.md §3quinquies).
+    Route::post('/delivery-access/redeem', [\App\Http\Controllers\Frontend\DeliveryAccessController::class, 'redeem'])->middleware('throttle:delivery-access-redeem');
+
     Route::prefix('delivery-handover')->name('delivery-handover.')->group(function () {
         Route::post('/login', [\App\Http\Controllers\Frontend\DeliveryHandoverController::class, 'login'])->middleware('throttle:delivery-handover-login');
         Route::middleware(['auth:sanctum', \App\Http\Middleware\RequireHandoverToken::class])->group(function () {

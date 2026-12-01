@@ -40,7 +40,7 @@ class DeliveryRunController extends Controller
                 $q->whereNull('delivered_at')->orWhere('delivered_at', '>=', Carbon::today());
             })
             ->where('wave_at', '>=', Carbon::now()->subDay())
-            ->with(['order' => fn ($q) => $q->withoutGlobalScope(BranchScope::class), 'order.address', 'order.user'])
+            ->with(['order' => fn ($q) => $q->withoutGlobalScope(BranchScope::class), 'order.address', 'order.user', 'order.orderItems.orderItem'])
             ->orderBy('wave_at')->orderBy('sequence')
             ->get();
 
@@ -218,6 +218,8 @@ class DeliveryRunController extends Controller
             'order_status'   => $order ? (int) $order->status : null,
             'cancelled'      => $cancelled, // [VG-2026-10-21 M4-102]
             'customer_name'  => $order?->user?->name,
+            // [BOISSONS LIVREUR 2026-12-01] À vérifier avant de partir et à remettre avec le repas (lues comme la cuisine les lit).
+            'drinks'         => $order ? app(\App\Services\Delivery\DeliveryDrinks::class)->forOrder($order) : [],
             // [LIVRAISON-TICKETS 2026-11-10 · T-1.4.5] Même téléphone que le ticket : un numéro SAISI en caisse (commande
             // livraison prise au téléphone) prime sur celui du compte porteur ; sinon le compte, comme avant — mais jamais une
             // sentinelle « PENDING_… » brute (`numeroJoignable`, supervision 2026-11-10).

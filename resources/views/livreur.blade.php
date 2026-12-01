@@ -61,6 +61,12 @@
         .tab { min-height:52px; border-radius:14px; border:2px solid var(--line); background:#fff; color:var(--dark); font-size:17px; font-weight:800; cursor:pointer; }
         .tab[aria-selected=true] { background:var(--dark); border-color:var(--dark); color:#fff; }
         /* Règlement à la porte : feuille plein écran sur téléphone */
+        /* [BOISSONS LIVREUR 2026-12-01] Les boissons de la commande : grandes, bleues, à cocher — impossible de les oublier. */
+        .drinks { border-radius:12px; padding:10px 12px; background:#E8F4FF; border:2px solid #2B7BD6; color:#0B3F77; font-weight:800; font-size:18px; }
+        .drinks .none { font-weight:600; font-size:15px; }
+        .drinks label.chk { display:flex; align-items:center; gap:12px; margin-top:8px; font-size:17px; min-height:44px; cursor:pointer; }
+        .drinks input[type=checkbox] { width:28px; height:28px; flex:none; accent-color:#2B7BD6; }
+        .btn[disabled] { opacity:.45; }
         .sheet { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; justify-content:center; }
         .sheet-card { background:#fff; width:100%; max-width:560px; max-height:94dvh; overflow-y:auto; border-radius:20px 20px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:12px; }
         .sheet-card h2 { margin:0; font-size:21px; } .sheet-card h2:focus { outline:none; }
@@ -143,11 +149,26 @@
     </div>
 </div>
 
+{{-- [CAISSE LIVREUR 2026-12-01] « J'ai rendu X € au restaurant » : le livreur déclare l'argent rendu pour ne pas garder toute la caisse sur lui ; la caisse le confirme. --}}
+<div id="handover-sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="handover-title">
+    <div class="sheet-card" data-testid="handover-sheet">
+        <h2 id="handover-title" tabindex="-1">J'ai rendu de l'argent au restaurant</h2>
+        <div class="muted" id="handover-hint"></div>
+        <input id="handover-amount" class="field" inputmode="decimal" autocomplete="off" placeholder="0,00" data-testid="handover-amount">
+        <div class="err" id="handover-err" role="alert"></div>
+        <button class="btn ok" id="handover-ok" data-testid="handover-ok" disabled>Je l'ai rendu</button>
+        <button class="btn sec" id="handover-cancel">Annuler</button>
+    </div>
+</div>
+
 {{-- Clôture de la caisse : on compte les espèces de la sacoche, l'écart s'affiche AVANT de confirmer. --}}
 <div id="close-sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="close-title">
     <div class="sheet-card" data-testid="close-sheet">
         <h2 id="close-title" tabindex="-1">Clôturer ma caisse</h2>
         <div id="close-sum"></div>
+        <label for="close-kept" style="font-weight:700">Monnaie que je garde (reportée à mon prochain service)</label>
+        <input id="close-kept" class="field" inputmode="decimal" autocomplete="off" placeholder="0,00" data-testid="close-kept">
+        <div class="muted">Laissez vide si vous rendez tout au restaurant. Ce que vous gardez est noté et reporté, il ne disparaît pas.</div>
         <div class="err" id="close-err" role="alert"></div>
         <button class="btn ok" id="close-ok" data-testid="close-ok">Confirmer la clôture</button>
         <button class="btn sec" id="close-cancel">Annuler</button>
@@ -215,7 +236,7 @@
         if (token) { try { api('POST', '/api/auth/logout', {}).catch(function () {}); } catch (e) {} }
         token = null; try { localStorage.removeItem(KEY); } catch (e) {} show(false);
         cash = null; justClosed = false; // la caisse d'un livreur ne reste jamais à l'écran pour le suivant
-        ['pay-sheet', 'close-sheet'].forEach(function (id) { var el = $(id); if (el) el.classList.add('hidden'); });
+        ['pay-sheet', 'close-sheet', 'handover-sheet'].forEach(function (id) { var el = $(id); if (el) el.classList.add('hidden'); });
         document.body.style.overflow = '';
     }
 
@@ -264,14 +285,26 @@
             ? '<div class="collect pay">' + esc(s.collect_label) + ' : ' + eur(s.amount_due) + '</div>'
             : '<div class="collect paid">✓ Déjà payé</div>';
         var actions = '';
+        // [BOISSONS LIVREUR 2026-12-01] Avant de partir : « j'ai pris les boissons ». À la porte : « j'ai remis les boissons ».
+        var dr = s.drinks || [], drinksOk = !dr.length || !s.left_at || chk('r', s.id);
+        var drinksBox = '';
+        if (!done) {
+            var step = s.left_at ? 'r' : 'p';
+            drinksBox = dr.length
+                ? '<div class="drinks" data-testid="boissons">🥤 ' + (s.left_at ? 'Boissons à remettre' : 'Boissons à prendre') + ' : ' + esc(dr.map(function (d) { return d.qty + '× ' + d.name; }).join(' · '))
+                    + '<label class="chk"><input type="checkbox" data-drinkchk="' + step + ':' + s.id + '"' + (chk(step, s.id) ? ' checked' : '') + '> '
+                    + (s.left_at ? 'J\'ai remis les boissons au client' : 'J\'ai pris les boissons dans le sac') + '</label></div>'
+                : '<div class="drinks" data-testid="boissons"><span class="none">🥤 Aucune boisson sur cette commande.</span></div>';
+        }
         if (!done && s.left_at) {
+            var lock = drinksOk ? '' : ' disabled title="Cochez d\'abord les boissons"';
             actions = '<div class="grid2">'
                 + '<label class="btn sec file-cta" style="cursor:pointer">📷 ' + (s.has_photo ? 'Photo prise' : 'Arrivé + photo')
                 + '<input type="file" accept="image/*" capture="environment" aria-label="Arrivé : prendre la photo de preuve" data-arrive="' + s.id + '"></label>'
-                + '<button class="btn ok" data-deliver="' + s.id + '" data-due="' + s.amount_due_cents + '" data-mode="' + esc(s.collect_label || '') + '">Remis au client</button></div>';
+                + '<button class="btn ok" data-deliver="' + s.id + '" data-due="' + s.amount_due_cents + '" data-mode="' + esc(s.collect_label || '') + '"' + lock + '>Remis au client</button></div>';
             // [LIVREUR CAISSE 2026-11-02] Autre moyen que celui choisi par le client, ou règlement en plusieurs fois.
             if (s.door_settleable) {
-                actions += '<button class="btn sec" data-pay-open="' + s.id + '" data-testid="pay-open">Autre moyen · en plusieurs fois</button>';
+                actions += '<button class="btn sec" data-pay-open="' + s.id + '" data-testid="pay-open"' + lock + '>Autre moyen · en plusieurs fois</button>';
             }
         }
         var nav = s.waze_url ? '<div class="grid2"><a class="btn" href="' + esc(s.waze_url) + '" target="_blank" rel="noopener">Waze</a>'
@@ -281,14 +314,21 @@
             + villeSiAbsente(s) + '</div>' + state + '</div>'
             + '<div class="row"><span>#' + esc(s.order_number || s.order_id) + ' · ' + esc(s.customer_name || 'Client') + '</span>'
             + (s.customer_phone ? '<a class="tel" href="tel:' + esc(s.customer_phone) + '">📞 ' + esc(s.customer_phone) + '</a>' : '') + '</div>'
-            + collect + (done ? '' : nav) + actions + '</div>';
+            + collect + drinksBox + (done ? '' : nav) + actions + '</div>';
     }
 
-    var enTournee = false;
+    // [BOISSONS LIVREUR 2026-12-01] Cases cochées : gardées en mémoire de la session (un rechargement toutes les 30 s ne les efface pas).
+    var chks = {};
+    try { chks = JSON.parse(sessionStorage.getItem('lc_drinks') || '{}') || {}; } catch (e) { chks = {}; }
+    function chk(step, id) { return !!chks[step + ':' + id]; }
+    function setChk(step, id, on) { if (on) chks[step + ':' + id] = 1; else delete chks[step + ':' + id]; try { sessionStorage.setItem('lc_drinks', JSON.stringify(chks)); } catch (e) {} }
+
+    var enTournee = false, lastWaves = [];
     function render(waves) {
         // [E2E 2026-10-23 C2-010] Tournées encore à faire d'abord ; celles entièrement remises après.
         var fini = function (w) { return w.stops.length > 0 && w.stops.every(function (s) { return !!s.delivered_at; }); };
         waves = waves.filter(function (w) { return !fini(w); }).concat(waves.filter(fini));
+        lastWaves = waves;
         enTournee = waves.some(function (w) { return w.stops.some(function (s) { return s.left_at && !s.delivered_at; }); });
         $('empty').classList.toggle('hidden', waves.length > 0);
         $('waves').innerHTML = waves.map(function (w) {
@@ -297,8 +337,11 @@
             // [VG-2026-10-21 M4-005] Le jour quand ce n'est pas aujourd'hui : « Départ 00:30 » se lisait comme ce soir.
             var jour = w.is_today === false && w.day_label ? esc(w.day_label) + ' ' : '';
             var head = '<div class="wave"><h3>Départ ' + jour + w.time + ' · ' + w.stops.length + ' livraison' + (w.stops.length > 1 ? 's' : '') + '</h3></div>';
+            // [BOISSONS LIVREUR 2026-12-01] On ne part pas tant que les boissons de chaque commande prête ne sont pas cochées.
+            var unchecked = pending.filter(function (s) { return s.ready && (s.drinks || []).length && !chk('p', s.id); }).length;
             var go = pending.length
-                ? '<button class="btn" data-depart="' + w.wave_at + '"' + (ready ? '' : ' disabled') + '>Je pars (' + ready + '/' + pending.length + ' prête' + (ready > 1 ? 's' : '') + ')</button>' : '';
+                ? '<button class="btn" data-depart="' + w.wave_at + '"' + (ready && !unchecked ? '' : ' disabled') + '>Je pars (' + ready + '/' + pending.length + ' prête' + (ready > 1 ? 's' : '') + ')</button>'
+                    + (unchecked ? '<div class="warn" role="alert" data-testid="boissons-a-cocher">🥤 Cochez les boissons de ' + unchecked + ' commande' + (unchecked > 1 ? 's' : '') + ' avant de partir.</div>' : '') : '';
             // [ITINÉRAIRE TOURNÉE 2026-12-01] Une livraison : aller direct. Plusieurs : un seul trajet, dans l'ordre de passage.
             var route = w.itinerary_url && w.itinerary_stops > 1
                 ? '<a class="btn sec" style="margin:8px 0" data-testid="livreur-itineraire" href="' + esc(w.itinerary_url) + '" target="_blank" rel="noopener">🗺️ Itinéraire complet (' + w.itinerary_stops + ' clients)</a>' : '';
@@ -340,6 +383,8 @@
     });
 
     document.addEventListener('change', function (e) {
+        var box = e.target.closest('[data-drinkchk]');
+        if (box) { var kv = box.dataset.drinkchk.split(':'); setChk(kv[0], kv[1], box.checked); render(lastWaves); return; }
         var inp = e.target.closest('[data-arrive]');
         if (!inp || !inp.files.length) return;
         var lbl = inp.closest('label');
@@ -456,6 +501,7 @@
         if (e.key !== 'Escape') return;
         if (!$('pay-sheet').classList.contains('hidden') && !(pay && pay.busy)) closePay();
         else if (!$('close-sheet').classList.contains('hidden')) closeCloseSheet();
+        else if (!$('handover-sheet').classList.contains('hidden') && !(handing && handing.busy)) { sheetClose('handover-sheet'); handing = null; }
     });
 
     // ── Ma caisse ─────────────────────────────────────────────────────────────────────────────────────
@@ -476,8 +522,18 @@
             + '<div class="tile" data-testid="caisse-titres"><span>Titres-resto</span><b>' + eur((bm.meal_voucher || {}).amount || 0) + '</b><span>' + ((bm.meal_voucher || {}).count || 0) + ' paiement(s)</span></div></div>'
             + '<div class="kv"><span>Total encaissé</span><b data-testid="caisse-total">' + eur(d.total_collected) + '</b></div>'
             + '<div class="kv"><span>Livraisons réglées</span><b data-testid="caisse-nb">' + d.deliveries_settled + '</b></div></div>';
+        // [CAISSE LIVREUR 2026-12-01] Paie prélevée et argent rendu : ils sortent de la sacoche, donc de « attendu ».
+        var sortie = Number(d.pay_total || 0) + Number(d.handed_over_total || 0);
         h += '<div class="expect"><div class="kv"><span>Espèces attendues dans la sacoche</span><b class="big-n" data-testid="caisse-attendu">' + eur(d.expected_cash) + '</b></div>'
-            + '<div class="muted">Fond ' + eur(d.opening_amount) + ' + espèces encaissées ' + eur((bm.cash || {}).amount || 0) + '</div></div>';
+            + '<div class="muted">Fond ' + eur(d.opening_amount) + ' + espèces encaissées ' + eur((bm.cash || {}).amount || 0)
+            + (sortie > 0 ? ' − paie ' + eur(d.pay_total || 0) + ' − argent rendu ' + eur(d.handed_over_total || 0) : '') + '</div></div>';
+        var st = d.settlement || [];
+        if (st.length) {
+            h += '<div class="card" data-testid="caisse-reglements"><h3>Paie et argent rendu</h3>' + st.map(function (m) {
+                return '<div class="kv"><span>' + esc(m.label) + (m.notes && m.type === 'driver_pay' ? ' <span class="muted">' + esc(String(m.notes).replace(/^Paie du livreur( — )?/, '')) + '</span>' : '') + ' · ' + hm(m.at)
+                    + (m.confirmed ? '' : ' <span class="chip go">à confirmer par la caisse</span>') + '</span><b>− ' + eur(m.amount) + '</b></div>';
+            }).join('') + '</div>';
+        }
         if (Math.abs(Number(d.ledger_gap || 0)) >= 0.01) {
             h += '<div class="warn" role="alert">Attention : les espèces des commandes et le livre de caisse ne concordent pas (écart de ' + eur(Math.abs(d.ledger_gap)) + '). Prévenez le restaurant.</div>';
         }
@@ -485,6 +541,7 @@
             h += '<div class="card" data-testid="caisse-cloture"><h3>Caisse clôturée' + (d.closed_at ? ' à ' + hm(d.closed_at) : '') + '</h3>'
                 + '<div class="kv"><span>Espèces comptées</span><b data-testid="caisse-comptees">' + eur(d.counted_cash) + '</b></div>'
                 + '<div class="kv"><span>Écart</span><b class="' + varClass(d.variance) + '" data-testid="caisse-ecart">' + signed(d.variance) + '</b></div>'
+                + (d.kept_amount != null && Number(d.kept_amount) > 0 ? '<div class="kv"><span>Monnaie gardée (reportée)</span><b data-testid="caisse-gardee">' + eur(d.kept_amount) + '</b></div>' : '')
                 + '<div class="muted">' + esc(varWords(d.variance)) + '</div></div>';
         }
         var ords = d.orders || [];
@@ -506,12 +563,13 @@
             if (d.last) h += '<h3 style="margin:16px 4px 0">' + (justClosed ? 'Votre caisse vient d\'être clôturée' : 'Dernier service') + '</h3>' + recapHtml(d.last);
         } else {
             h = recapHtml(d);
+            h += '<button class="btn sec" id="handover-open" data-testid="handover-open">💶 J\'ai rendu de l\'argent au restaurant</button>';
             var pend = d.pending || { count: 0 };
             h += '<div class="card"><h3>Clôturer ma caisse</h3>'
                 + (pend.count > 0 ? '<div class="warn" role="alert">Il reste ' + pend.count + ' livraison' + (pend.count > 1 ? 's' : '') + ' en route à encaisser (' + esc((pend.orders || []).join(', ')) + ' — ' + eur(pend.amount) + '). Remettez-' + (pend.count > 1 ? 'les' : 'la') + ' ou rapportez-' + (pend.count > 1 ? 'les' : 'la') + ' avant de clôturer.</div>' : '')
                 + '<label for="cash-counted" style="font-weight:700">Espèces comptées dans la sacoche</label>'
                 + '<input id="cash-counted" class="field" inputmode="decimal" autocomplete="off" placeholder="0,00" data-testid="cash-counted">'
-                + '<div class="muted">Comptez tout l\'argent liquide que vous avez sur vous, fond de début compris.</div>'
+                + '<div class="muted">Comptez tout l\'argent liquide que vous avez sur vous, fond de début compris. La monnaie que vous gardez se saisit à l\'étape suivante.</div>'
                 + '<button class="btn" id="cash-close-open" data-testid="cash-close-open" disabled>Clôturer ma caisse</button></div>';
         }
         body.innerHTML = h;
@@ -535,6 +593,7 @@
             var v = parseCents(document.getElementById('cash-counted').value);
             if (isNaN(v) || !cash || !cash.open) return;
             closing = { counted: v, idem: uuid(), busy: false };
+            $('close-kept').value = '';
             var diff = v / 100 - Number(cash.expected_cash);
             $('close-sum').innerHTML = '<div class="kv"><span>Fond de début</span><b>' + eur(cash.opening_amount) + '</b></div>'
                 + '<div class="kv"><span>Espèces attendues</span><b>' + eur(cash.expected_cash) + '</b></div>'
@@ -551,9 +610,14 @@
     function closeCloseSheet() { sheetClose('close-sheet'); closing = null; }
     function submitClose() {
         if (!closing || closing.busy || !cash || !cash.open) return;
+        var kept = parseCents($('close-kept').value);
+        if (isNaN(kept)) { $('close-err').textContent = 'La monnaie gardée est illisible : saisissez par exemple 5,50.'; return; }
+        if (kept > closing.counted) { $('close-err').textContent = 'Vous ne pouvez pas garder plus que ce que vous avez compté.'; return; }
         closing.busy = true; $('close-ok').disabled = true; $('close-err').textContent = '';
         var cur = closing;
-        api('POST', '/api/frontend/delivery-run/cash/close', { counted_cash: cur.counted / 100, session_id: cash.session_id }, false, cur.idem).then(function (j) {
+        var body = { counted_cash: cur.counted / 100, session_id: cash.session_id };
+        if (kept > 0) body.kept_cash = kept / 100;
+        api('POST', '/api/frontend/delivery-run/cash/close', body, false, cur.idem).then(function (j) {
             closeCloseSheet(); justClosed = true;
             cash = { open: false, message: 'Aucun service ouvert', last: j.data };
             renderCash(); $('cash-err').textContent = '';
@@ -564,8 +628,52 @@
         });
     }
 
-    show(!!token);
-    if (token) load();
+    // ── [CAISSE LIVREUR 2026-12-01] « J'ai rendu X € au restaurant » ──────────────────────────────────
+    var handing = null;
+    function syncHandover() {
+        var v = parseCents($('handover-amount').value), max = cash && cash.open ? Math.round(Number(cash.expected_cash) * 100) : 0;
+        $('handover-ok').disabled = !handing || handing.busy || isNaN(v) || v < 1 || v > max;
+        $('handover-err').textContent = !isNaN(v) && v > max ? 'Vous ne pouvez pas rendre plus que ce que vous devez avoir (' + eur(max / 100) + ').' : '';
+    }
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('#handover-open')) {
+            if (!cash || !cash.open) return;
+            handing = { idem: uuid(), busy: false };
+            $('handover-amount').value = '';
+            $('handover-hint').textContent = 'Vous devez avoir ' + eur(cash.expected_cash) + ' en espèces. La caisse confirmera ce que vous avez rendu.';
+            syncHandover(); sheetOpen('handover-sheet', 'handover-title');
+        } else if (e.target.closest('#handover-cancel') || (e.target === $('handover-sheet') && !(handing && handing.busy))) {
+            sheetClose('handover-sheet'); handing = null;
+        } else if (e.target.closest('#handover-ok')) {
+            var v = parseCents($('handover-amount').value);
+            if (!handing || handing.busy || isNaN(v) || v < 1) return;
+            handing.busy = true; syncHandover();
+            var cur = handing;
+            api('POST', '/api/frontend/delivery-run/cash/handover', { amount: v / 100 }, false, cur.idem).then(function (j) {
+                sheetClose('handover-sheet'); handing = null; cash = j.data; renderCash(); $('cash-err').textContent = '';
+            }).catch(function (er) {
+                cur.busy = false; if (!er.network) cur.idem = uuid();
+                $('handover-err').textContent = er.message; $('handover-ok').disabled = false;
+            });
+        }
+    });
+    document.addEventListener('input', function (e) { if (e.target && e.target.id === 'handover-amount') syncHandover(); });
+
+    // [ACCÈS LIVREUR 2026-12-01] Le QR de la caisse ouvre /livreur#acces=<code> : le code est lu, effacé de l'adresse aussitôt, échangé
+    // contre une session. Aucune saisie d'e-mail ni de mot de passe.
+    var access = /^#acces=([a-f0-9]{48})$/.exec(location.hash || '');
+    if (access) {
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+        token = null; try { localStorage.removeItem(KEY); } catch (e) {}
+        show(false); $('login-err').textContent = 'Connexion en cours…';
+        api('POST', '/api/frontend/delivery-access/redeem', { code: access[1] }).then(function (j) {
+            token = j.token; try { localStorage.setItem(KEY, token); } catch (e) {}
+            $('login-err').textContent = ''; show(true); load();
+        }).catch(function (e) { $('login-err').textContent = e.message; });
+    } else {
+        show(!!token);
+        if (token) load();
+    }
     setInterval(function () {
         if (!token || document.hidden) return;
         load();

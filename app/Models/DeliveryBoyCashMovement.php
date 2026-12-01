@@ -32,6 +32,10 @@ class DeliveryBoyCashMovement extends Model
     public const TYPE_DRAWER_OPEN   = 'drawer_open';
     public const TYPE_DRAWER_CLOSE  = 'drawer_close';
     public const TYPE_ADJUSTMENT    = 'adjustment';
+    /** [CAISSE LIVREUR 2026-12-01] Paie du livreur prélevée sur l'espèces qu'il détient (sortie). */
+    public const TYPE_DRIVER_PAY    = 'driver_pay';
+    /** [CAISSE LIVREUR 2026-12-01] Espèces rendues au restaurant en cours de service (sortie) ; déclarées par le livreur → à confirmer. */
+    public const TYPE_HANDOVER      = 'handover';
 
     public const DIRECTION_IN  = 'in';
     public const DIRECTION_OUT = 'out';
@@ -46,6 +50,8 @@ class DeliveryBoyCashMovement extends Model
         'amount',
         'direction',
         'notes',
+        'confirmed_at',
+        'confirmed_by_user_id',
     ];
 
     protected $casts = [
@@ -56,6 +62,8 @@ class DeliveryBoyCashMovement extends Model
         'type'                          => 'string',
         'amount'                        => 'decimal:2',
         'direction'                     => 'string',
+        'confirmed_at'                  => 'datetime',
+        'confirmed_by_user_id'          => 'integer',
     ];
 
     protected static function boot(): void

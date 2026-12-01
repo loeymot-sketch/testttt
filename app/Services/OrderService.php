@@ -2060,7 +2060,13 @@ class OrderService
             return $open;
         }
         try {
-            $open = $svc->openSession($branchId, $driverId, 0.0, $driverId);
+            // [CAISSE LIVREUR 2026-12-01] La monnaie que le livreur a gardée à sa dernière clôture est son fond de départ :
+            // elle est restée dans sa poche, elle ne disparaît pas. Aucune clôture avec « monnaie gardée » = 0 €, comme avant.
+            $kept = (float) \App\Models\DeliveryBoyCashSession::query()->withoutGlobalScope(\App\Models\Scopes\BranchScope::class)
+                ->where('branch_id', $branchId)->where('delivery_boy_id', $driverId)
+                ->whereIn('status', [\App\Models\DeliveryBoyCashSession::STATUS_CLOSED, \App\Models\DeliveryBoyCashSession::STATUS_RECONCILED])
+                ->orderByDesc('closed_at')->orderByDesc('id')->value('kept_amount');
+            $open = $svc->openSession($branchId, $driverId, max(0.0, $kept), $driverId);
             $open->forceFill(['notes' => $forCash
                 ? 'Ouvert automatiquement à la première remise en espèces (aucun service ouvert).'
                 : 'Ouvert automatiquement à la première remise encaissée (aucun service ouvert).'])->save();

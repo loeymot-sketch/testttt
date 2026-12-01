@@ -33,6 +33,11 @@
         .btn { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:60px; padding:12px 16px; border:none; border-radius:14px; font-size:19px; font-weight:800; background:var(--brand); color:#fff; text-decoration:none; cursor:pointer; }
         .btn.sec { background:#fff; color:var(--dark); border:2px solid var(--line); }
         .btn.ok { background:var(--ok); }
+        /* [BOISSONS LIVREUR 2026-12-01] Les boissons de la commande, à vérifier avant de remettre. */
+        .drinks { border-radius:12px; padding:12px; background:#E8F4FF; border:2px solid #2B7BD6; color:#0B3F77; font-weight:800; font-size:19px; }
+        .drinks .none { font-weight:600; font-size:16px; }
+        .drinks label.chk { display:flex; align-items:center; gap:12px; margin-top:10px; font-size:18px; min-height:48px; cursor:pointer; }
+        .drinks input[type=checkbox] { width:30px; height:30px; flex:none; accent-color:#2B7BD6; }
         .btn:disabled,.btn.off { opacity:.45; pointer-events:none; }
         .err { color:var(--bad); font-weight:700; min-height:22px; }
         .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:12px; }
@@ -81,6 +86,7 @@
     var session = null;          // jeton court de connexion : en MÉMOIRE seulement
     var stop = null;             // données de l'arrêt (après connexion)
     var mode = null;             // mode déclaré
+    var drinksChecked = false;   // [BOISSONS LIVREUR 2026-12-01] « j'ai les boissons » coché
     var idem = null;             // clé d'idempotence d'UNE tentative de validation
     var busy = false;
 
@@ -189,6 +195,11 @@
                 + (maps ? '<a class="btn sec" href="' + esc(maps) + '" target="_blank" rel="noopener noreferrer">Plans</a>' : '<span></span>') + '</div>' : '')
             + '<div>' + esc(s.customer_name || 'Client') + (tel ? ' · <a class="tel" href="tel:' + esc(tel) + '">' + esc(s.customer_phone) + '</a>' : '') + '</div></div>';
         // [ITINÉRAIRE TOURNÉE 2026-12-01] Plusieurs commandes dans le sac : le trajet de toute la tournée, dans l'ordre de passage.
+        var drinks = s.drinks || [];
+        html += drinks.length
+            ? '<div class="drinks" data-testid="boissons">🥤 Boissons de cette commande : ' + esc(drinks.map(function (d) { return d.qty + '× ' + d.name; }).join(' · '))
+                + '<label class="chk"><input type="checkbox" id="drinks-ok" data-testid="boissons-ok"' + (drinksChecked ? ' checked' : '') + '> J\'ai les boissons et je les remets au client</label></div>'
+            : '<div class="drinks" data-testid="boissons"><span class="none">🥤 Aucune boisson sur cette commande.</span></div>';
         var round = safeUrl(s.itinerary_url, ['https://www.google.com/maps/dir/?']);
         if (round && Number(s.itinerary_stops) > 1) {
             html += '<a class="btn sec" style="margin-bottom:12px" data-testid="remise-itineraire" href="' + esc(round) + '" target="_blank" rel="noopener noreferrer">🗺️ Itinéraire de toute la tournée (' + Number(s.itinerary_stops) + ' clients)</a>';
@@ -218,7 +229,8 @@
         } else {
             html += '<div class="due paid" data-testid="du">✓ Déjà payé : rien à encaisser</div>';
         }
-        var canGo = (due === 0) || (due > 0 && btns.length && mode && (mode !== 'split' || splitState(due).ok));
+        var needDrinks = drinks.length > 0;
+        var canGo = (!needDrinks || drinksChecked) && ((due === 0) || (due > 0 && btns.length && mode && (mode !== 'split' || splitState(due).ok)));
         html += '<button class="btn ok" id="remis"' + (canGo ? '' : ' disabled') + '>Remis au client</button>'
             + '<div class="err" id="err" role="alert">' + esc(msg || '') + '</div>';
         render(html);
@@ -227,6 +239,8 @@
         });
         var go = document.getElementById('remis');
         if (go) go.addEventListener('click', validate);
+        var dk = document.getElementById('drinks-ok');
+        if (dk) dk.addEventListener('change', function () { drinksChecked = dk.checked; stopScreen(); });
         if (mode === 'split') { // la saisie ne redessine PAS l'écran (le clavier resterait ouvert) : elle met à jour le reste et le bouton
             var refresh = function () {
                 var st = splitState(due), r = restLine(st), el = document.getElementById('rest');

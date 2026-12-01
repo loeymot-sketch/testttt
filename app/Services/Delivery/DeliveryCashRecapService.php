@@ -37,11 +37,38 @@ class DeliveryCashRecapService
             ->where('delivery_boy_cash_session_id', $s->id)->orderBy('id')->get();
         $signedCents = 0;
         $ledgerCollectCents = 0;
+        // [CAISSE LIVREUR 2026-12-01] Paie prélevée et argent rendu au restaurant : ils SORTENT de la sacoche (donc de « attendu »).
+        // Un rendu déclaré par le livreur compte tout de suite (l'argent a quitté sa poche) mais reste « à confirmer » par la caisse.
+        $payCents = 0;
+        $handedCents = 0;
+        $pendingCents = 0;
+        $pendingCount = 0;
+        $settlement = [];
         foreach ($movements as $m) {
             $c = (int) round(((float) $m->amount) * 100);
             $signedCents += $m->direction === DeliveryBoyCashMovement::DIRECTION_IN ? $c : -$c;
             if ($m->type === DeliveryBoyCashMovement::TYPE_ORDER_COLLECT) {
                 $ledgerCollectCents += $m->direction === DeliveryBoyCashMovement::DIRECTION_IN ? $c : -$c;
+            }
+            if ($m->type === DeliveryBoyCashMovement::TYPE_DRIVER_PAY) {
+                $payCents += $c;
+            } elseif ($m->type === DeliveryBoyCashMovement::TYPE_HANDOVER) {
+                $handedCents += $c;
+                if ($m->confirmed_at === null) {
+                    $pendingCents += $c;
+                    $pendingCount++;
+                }
+            }
+            if (in_array($m->type, [DeliveryBoyCashMovement::TYPE_DRIVER_PAY, DeliveryBoyCashMovement::TYPE_HANDOVER], true)) {
+                $settlement[] = [
+                    'id'        => (int) $m->id,
+                    'type'      => $m->type,
+                    'label'     => $m->type === DeliveryBoyCashMovement::TYPE_DRIVER_PAY ? 'Paie du livreur' : 'Rendu au restaurant',
+                    'amount'    => round($c / 100, 2),
+                    'notes'     => $m->notes,
+                    'at'        => $m->created_at?->toDateTimeString(),
+                    'confirmed' => $m->type === DeliveryBoyCashMovement::TYPE_DRIVER_PAY || $m->confirmed_at !== null,
+                ];
             }
         }
         $openingCents = (int) round(((float) $s->opening_amount) * 100);
@@ -127,6 +154,13 @@ class DeliveryCashRecapService
             'deliveries_settled'  => $settled,
             'deliveries_delivered' => $stops->count() + $orderIds->diff($stops->keys())->count(),
             'expected_cash'       => round($expectedCents / 100, 2),
+            // [CAISSE LIVREUR 2026-12-01] Ce qui a quitté la sacoche autrement qu'en monnaie rendue au client.
+            'pay_total'           => round($payCents / 100, 2),
+            'handed_over_total'   => round($handedCents / 100, 2),
+            'handover_pending'    => ['count' => $pendingCount, 'amount' => round($pendingCents / 100, 2)],
+            'settlement'          => $settlement,
+            'kept_amount'         => $s->kept_amount === null ? null : round((float) $s->kept_amount, 2),
+            'delivery_boy_id'     => (int) $s->delivery_boy_id,
             'counted_cash'        => $counted,
             // Écart = espèces comptées − espèces attendues (négatif : il manque de l'argent dans la sacoche).
             'variance'            => $counted === null ? null : round($counted - $expectedCents / 100, 2),

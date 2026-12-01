@@ -339,7 +339,7 @@ class DeliveryHandoverService
     /** @return array<string,mixed> */
     private function present(DeliveryStop $stop, Order $order, array $due): array
     {
-        $order->loadMissing(['address', 'user']);
+        $order->loadMissing(['address', 'user', 'orderItems.orderItem']);
         $addr = $order->address;
         $hasPoint = $addr && is_numeric($addr->latitude) && is_numeric($addr->longitude);
         $chosen = $due['collect_method'];
@@ -357,6 +357,8 @@ class DeliveryHandoverService
             'itinerary_url'    => $round['url'],
             'itinerary_stops'  => $round['stops'],
             'order_number'     => $order->order_serial_no,
+            // [BOISSONS LIVREUR 2026-12-01] Les boissons de CETTE commande, à vérifier avant de la remettre.
+            'drinks'           => app(DeliveryDrinks::class)->forOrder($order),
             'customer_name'    => $order->user?->name,
             // [SUPERVISION 2026-11-10] Même téléphone que le ticket, la caisse et la tournée (`CoordonneesClientTicket`) : un numéro
             // saisi en caisse prime, un compte porteur « PENDING_… » n'est jamais montré brut ; le compte, sinon, comme avant.

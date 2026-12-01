@@ -111,6 +111,8 @@ test('livraison réelle : commande web → préparation → caisse désigne le l
   await expect(arret).toContainText('437 Rue Elie Gruyelle');
   expect(await arret.locator('a:has-text("Waze")').getAttribute('href')).toContain('https://waze.com/ul?ll=');
 
+  // [BOISSONS LIVREUR 2026-12-01] L'article 58 est une boisson : le départ exige de cocher « j'ai pris les boissons ».
+  await arret.locator('input[data-drinkchk^="p:"]').check();
   await page.locator('button[data-depart]').first().click();
   await expect(arret).toContainText('En route', { timeout: 15000 });
 
@@ -126,6 +128,7 @@ test('livraison réelle : commande web → préparation → caisse désigne le l
   await expect(arret).toContainText('Photo prise');
 
   page.on('dialog', (d) => d.accept());
+  await arret.locator('input[data-drinkchk^="r:"]').check(); // « j'ai remis les boissons » : la remise reste bloquée sans cette case
   await arret.locator('button[data-deliver]').click();
   await expect(arret).toContainText('Remise', { timeout: 20000 });
   await page.screenshot({ path: path.join(ROOT, 'test-results', 'livraison-livreur-remise.png') }).catch(() => {});

@@ -118,4 +118,33 @@ class TourneeItineraireTest extends TestCase
         $this->assertSame(2, $r->json('data.itinerary_stops') ?? $r->json('itinerary_stops'));
         $this->assertStringContainsString('waypoints', (string) ($r->json('data.itinerary_url') ?? $r->json('itinerary_url')));
     }
+
+    /** [BOISSONS LIVREUR 2026-12-01] Les trois écrans portent les boissons de la commande, lues comme la cuisine les lit. */
+    public function test_the_drinks_of_the_order_reach_the_courier_the_cash_desk_and_the_qr_page(): void
+    {
+        $stop = $this->deliveryAt(50.43, 2.955);
+        $item = \App\Models\OrderItem::query()->forceCreate([
+            'order_id' => $stop->order_id, 'branch_id' => $this->branch->id, 'quantity' => 2, 'price' => 3, 'total_price' => 6,
+            'discount' => 0, 'tax_name' => 'TVA', 'tax_rate' => 10, 'tax_type' => 1, 'tax_amount' => 0.5,
+            'item_variation_total' => 0, 'item_extra_total' => 0, 'item_variations' => '[]', 'item_extras' => '[]',
+            'instruction' => "Sauce frites: Mayonnaise\nBOISSON: Hawaï 33cl", 'composition_snapshot' => ['addons' => []],
+            'item_id' => \App\Models\Item::factory()->create(['name' => 'Menu (Frites + Boisson)'])->id,
+        ]);
+
+        $run = $this->runPayload()[0]['stops'][0]['drinks'];
+        $this->assertSame([['qty' => 2, 'name' => 'Hawaï 33cl']], $run, 'écran du livreur');
+
+        $this->staffAccount->givePermissionTo('pos');
+        $board = $this->actingAs($this->staffAccount, 'sanctum')->withHeader('x-api-key', 'test-api-key')
+            ->getJson('/api/admin/pos-delivery/board')->assertOk()->json('data.0.stops.0.drinks');
+        $this->assertSame([['qty' => 2, 'name' => 'Hawaï 33cl']], $board, 'caisse');
+
+        $this->departed($stop);
+        $token = $this->qrToken($stop->fresh());
+        $this->app['auth']->forgetGuards(); // les appels d'avant étaient faits « en tant que » la caisse : la page QR se lit avec le jeton du livreur
+        $login = $this->handoverLogin('livreur.a@test.fr');
+        $page = $this->withHeaders(['x-api-key' => 'test-api-key', 'Authorization' => 'Bearer ' . $login])
+            ->postJson('/api/frontend/delivery-handover/resolve', ['token' => $token])->assertOk();
+        $this->assertSame([['qty' => 2, 'name' => 'Hawaï 33cl']], $page->json('data.drinks'), 'page du QR');
+    }
 }

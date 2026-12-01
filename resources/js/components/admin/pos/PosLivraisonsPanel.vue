@@ -39,6 +39,9 @@
                     data-testid="pos-delivery-board-open"
                     @click="$emit('open-board')"
                 >Tournées</button>
+                <!-- Sans livraison, le panneau tient sur une ligne : ces deux boutons ne gardent alors que leur icône (le nom reste lu). -->
+                <button type="button" class="lv__pilule" aria-label="Accès livreur" title="Accès livreur (QR)" data-testid="pos-acces-livreur-open" @click="modale = 'acces'">📱<span class="lv__lib"> Accès livreur</span></button>
+                <button type="button" class="lv__pilule" aria-label="Caisse livreurs" title="Caisse livreurs" data-testid="pos-caisse-livreurs-open" @click="modale = 'caisse'">💶<span class="lv__lib"> Caisse livreurs</span></button>
             </div>
         </header>
 
@@ -91,6 +94,7 @@
                         <span class="lv__heure" :title="'Tournée de ' + a.time">{{ a.is_today === false && a.day_label ? a.day_label + ' ' : '' }}{{ a.time }}</span>
                         <span v-if="a.customer" class="lv__client">👤 {{ a.customer }}</span>
                         <span class="lv__argent" :class="{ 'lv__argent--du': Number(a.amount_due) > 0 }">{{ encaissement(a) }}</span>
+                        <span v-if="a.drinks && a.drinks.length" class="lv__boissons" :data-testid="`pos-livraison-boissons-${a.id}`">🥤 {{ boissons(a) }}</span>
                         <span v-if="a.address" class="lv__adresse">📍 {{ a.address }}</span>
                         <a v-if="a.phone" :href="'tel:' + a.phone" class="lv__tel">📞 {{ a.phone }}</a>
                         <span v-if="a.uber" class="lv__uber">🚗 Uber</span>
@@ -132,6 +136,13 @@
 
                         <!-- 🛵 En route (ou prête, livreur revenu) : « Livrée », encaissement compris. -->
                         <template v-if="etape.id === 'enRoute'">
+                            <!-- [LIVRAISONS CAISSE 2026-12-01] Livrée par un AUTRE livreur (remplaçant, sous-traitant) : on le choisit ici. -->
+                            <label v-if="couriers.length > 1" class="lv__choix">
+                                <span class="lv__sr">Livrée par</span>
+                                <select :value="livreurDe(a)" class="lv__select" :data-testid="`pos-livraison-livre-par-${a.id}`" @change="choixLivreur[a.id] = Number($event.target.value)">
+                                    <option v-for="c in couriers" :key="c.id" :value="c.id">🛵 {{ c.name }}</option>
+                                </select>
+                            </label>
                             <template v-if="confirmation === a.id && Number(a.amount_due) > 0 && deux === a.id">
                                 <label class="lv__deux">Espèces
                                     <input
@@ -188,6 +199,9 @@
                 </li>
             </ul>
         </template>
+
+        <PosAccesLivreurModal v-if="modale === 'acces'" :couriers="couriers" @close="modale = null" />
+        <PosCaisseLivreursModal v-if="modale === 'caisse'" @close="modale = null; charger()" />
     </section>
 </template>
 
@@ -197,6 +211,8 @@ import alertService from '../../../services/alertService';
 import { buildIdempotencyHeaders } from '../../../helpers/idempotencyHeaders';
 import { etapesLivraison, commandesSuiviesEnLivraison, libelleEncaissement } from '../../../support/filesCaisse';
 import { marquerPreteEnCuisine } from '../../../support/actionsCuisine';
+import PosAccesLivreurModal from './PosAccesLivreurModal.vue';
+import PosCaisseLivreursModal from './PosCaisseLivreursModal.vue';
 
 // Poll : la planche relit aussi les courses Uber (≤ 1 fois / 15 s côté serveur). 20 s quand la livraison est active ou qu'un arrêt
 // est en cours, 60 s sinon — le budget réseau de la caisse reste celui d'un écran calme.
@@ -207,6 +223,7 @@ const RETARD_MS = 60 * 60 * 1000;
 
 export default {
     name: 'PosLivraisonsPanel',
+    components: { PosAccesLivreurModal, PosCaisseLivreursModal },
     props: {
         deliveryEnabled: { type: Boolean, default: false },
         toggleArmed: { type: Boolean, default: false },
@@ -225,6 +242,7 @@ export default {
             // Règlement espèces + carte : l'arrêt en cours de saisie et la part en espèces (la carte reçoit le reste).
             deux: null,
             especes: '',
+            modale: null,
             suiviOuvert: false,
             erreurs: {},
             dernierChargement: null,
@@ -297,6 +315,7 @@ export default {
             }
         },
         encaissement(a) { return libelleEncaissement(a); },
+        boissons(a) { return (a.drinks || []).map((d) => `${d.qty}× ${d.name}`).join(' · '); },
         prix(n) { return `${Number(n).toFixed(2).replace('.', ',')} €`; },
         duCents(a) { return Math.round(Number(a.amount_due || 0) * 100); },
         /** Part en espèces saisie, en centimes ; null tant qu'elle ne laisse pas un vrai montant AUX DEUX moyens. */
@@ -370,6 +389,8 @@ export default {
             this.effacerErreur(a);
             try {
                 const payload = { stop_id: a.id };
+                // Livrée par un autre livreur que celui désigné : le serveur le réattribue (arrêt + commande) avant de remettre.
+                if (this.choixLivreur[a.id]) payload.delivery_boy_id = this.choixLivreur[a.id];
                 // Les moyens choisis soldent EXACTEMENT le dû (le serveur le recompte sous verrou) ; aucun choix = mode du client.
                 if (payments) payload.payments = payments;
                 const res = await axios.post('admin/pos-delivery/stops/deliver', payload, { headers: buildIdempotencyHeaders(payload) });
@@ -421,14 +442,15 @@ export default {
 .lv--vide .lv__tete { margin: 0; flex-wrap: nowrap; }
 .lv--vide .lv__titre { font-size: 12px; font-weight: 700; text-transform: none; letter-spacing: 0; color: #5A5A5A; white-space: nowrap; }
 .lv--vide .lv__vide { margin: 0; font-style: normal; }
+.lv--vide .lv__lib { display: none; }
 .lv--vide .lv__fraicheur:not(.lv__fraicheur--perimee) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .lv__fraicheur--perimee { color: #92400E; font-weight: 700; white-space: nowrap; }
 .lv--retard { border: 2px solid #B91C1C; border-left-width: 6px; background: #FEF2F2; }
 .lv__tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
 .lv__titre { margin: 0; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; color: #1A1A1A; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .lv__alerte { text-transform: none; font-size: 12px; color: #fff; background: #B91C1C; border-radius: 999px; padding: 2px 8px; }
-.lv__reglages { display: flex; gap: 6px; }
-.lv__pilule { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid #D9DBE9; background: #fff; font-size: 11px; font-weight: 700; color: #1A1A1A; cursor: pointer; font-family: inherit; }
+.lv__reglages { display: flex; flex-wrap: wrap; gap: 6px; }
+.lv__pilule { height: 28px; padding: 0 10px; white-space: nowrap; border-radius: 999px; border: 1px solid #D9DBE9; background: #fff; font-size: 11px; font-weight: 700; color: #1A1A1A; cursor: pointer; font-family: inherit; }
 .lv__pilule--on { border-color: #86EFAC; background: #F0FDF4; color: #166534; }
 .lv__pilule--off { border-color: #FCA5A5; background: #FEF2F2; color: #B91C1C; }
 .lv__pilule:disabled { opacity: 0.6; cursor: default; }
@@ -459,6 +481,7 @@ export default {
 .lv__question { font-size: 12px; font-weight: 800; color: #1A1A1A; }
 .lv__lien { background: none; border: 0; text-decoration: underline; font-size: 12px; color: #4B5563; cursor: pointer; font-family: inherit; }
 .lv__choix { display: inline-flex; }
+.lv__boissons { flex-basis: 100%; font-size: 13px; font-weight: 800; color: #0B3F77; background: #E8F4FF; border-radius: 6px; padding: 2px 8px; }
 .lv__sans-livreur { margin: 4px 0; padding: 8px 10px; border-radius: 8px; background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; font-size: 13px; font-weight: 700; }
 .lv__sans-livreur a { color: #991B1B; text-decoration: underline; font-weight: 800; }
 .lv__repli { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 0 8px; border: 1px solid #D1D5DB; border-radius: 8px; background: #fff; font: inherit; color: #374151; cursor: pointer; text-align: left; }

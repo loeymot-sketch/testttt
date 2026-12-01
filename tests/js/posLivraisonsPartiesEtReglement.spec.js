@@ -91,3 +91,38 @@ describe('Remise réglée avec les deux moyens', () => {
         expect(t(w, 'pos-livraison-deux-valider-2').attributes('disabled')).toBeDefined();
     });
 });
+
+describe('Boissons et changement de livreur', () => {
+    it('la ligne affiche les boissons de la commande, pour les remettre avec le sac', async () => {
+        const w = await monter({ stops: [arret(1, { drinks: [{ qty: 2, name: 'Coca-Cola 33cl' }, { qty: 1, name: 'Fanta' }] })] });
+        expect(t(w, 'pos-livraison-boissons-1').text()).toContain('2× Coca-Cola 33cl · 1× Fanta');
+    });
+
+    it('pas de ligne boissons quand la commande n\'en a pas', async () => {
+        const w = await monter({ stops: [arret(1, { drinks: [] })] });
+        expect(t(w, 'pos-livraison-boissons-1').exists()).toBe(false);
+    });
+
+    it('« Livrée par » envoie le livreur choisi, qui peut être un autre que celui désigné', async () => {
+        const w = await monter({
+            stops: [arret(2, { left_at: '2026-12-01 19:31:00', order_status: 10, amount_due: 0, collect_method: 'paid_online' })],
+            couriers: [{ id: 7, name: 'Sam' }, { id: 9, name: 'Sous-traitant' }],
+        });
+        await t(w, 'pos-livraisons-suivi').trigger('click');
+        await t(w, 'pos-livraison-livre-par-2').setValue('9');
+        await t(w, 'pos-livraison-livree-2').trigger('click');
+        await flushPromises();
+        expect(axios.post).toHaveBeenCalledWith('admin/pos-delivery/stops/deliver', { stop_id: 2, delivery_boy_id: 9 }, expect.anything());
+    });
+
+    it('sans choix, aucun livreur n\'est réattribué', async () => {
+        const w = await monter({
+            stops: [arret(2, { left_at: '2026-12-01 19:31:00', order_status: 10, amount_due: 0, collect_method: 'paid_online' })],
+            couriers: [{ id: 7, name: 'Sam' }, { id: 9, name: 'Autre' }],
+        });
+        await t(w, 'pos-livraisons-suivi').trigger('click');
+        await t(w, 'pos-livraison-livree-2').trigger('click');
+        await flushPromises();
+        expect(axios.post).toHaveBeenCalledWith('admin/pos-delivery/stops/deliver', { stop_id: 2 }, expect.anything());
+    });
+});

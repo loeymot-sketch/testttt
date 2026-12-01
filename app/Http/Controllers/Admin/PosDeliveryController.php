@@ -187,7 +187,7 @@ class PosDeliveryController extends Controller
             // Tournées à venir ou en cours, et celles remises depuis ce matin — pas celles d'hier soir.
             ->where('wave_at', '>=', Carbon::now()->subDay())
             ->where(fn ($q) => $q->whereNull('delivered_at')->orWhere('delivered_at', '>=', Carbon::today()))
-            ->with(['order' => fn ($q) => $q->withoutGlobalScope(BranchScope::class), 'order.user', 'order.address'])
+            ->with(['order' => fn ($q) => $q->withoutGlobalScope(BranchScope::class), 'order.user', 'order.address', 'order.orderItems.orderItem'])
             ->orderBy('wave_at')->orderBy('sequence')->get();
         $couriers = User::query()->withoutGlobalScope(BranchScope::class)->role('Delivery Boy', 'sanctum')
             ->where('status', \App\Enums\Status::ACTIVE)->get(['id', 'name'])->keyBy('id');
@@ -261,6 +261,8 @@ class PosDeliveryController extends Controller
                 'courier' => $s->delivery_boy_id ? ($couriers[$s->delivery_boy_id]->name ?? null) : null,
                 'total' => $s->order ? round((float) $s->order->total, 2) : null,
                 'queue_number' => $s->order?->queue_number,
+                // [BOISSONS LIVREUR 2026-12-01] Le caissier les voit aussi : il les remet au livreur avec le sac.
+                'drinks' => $s->order ? app(\App\Services\Delivery\DeliveryDrinks::class)->forOrder($s->order) : [],
                 ...$this->uberView($s),
             ])->values()->all(),
         ])->values()->all();

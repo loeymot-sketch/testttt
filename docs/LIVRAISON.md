@@ -409,3 +409,33 @@ test de composant Vitest seulement. Tests : `DeliveryDoorSplitTest`, `DeliveryRu
   longueur égale celui qui fait le moins attendre (`DeliveryWaveService::bestOrder`). Remplace le « plus proche voisin ».
 - `itinerary_url` / `itinerary_stops` : lien Google Maps des arrêts restants du livreur (écran `/livreur` et page QR).
 - Caisse : « En route » repliée par défaut ; « Espèces + carte » à la remise ; alerte s'il n'existe aucun compte livreur.
+
+## 11. Accès livreur par QR, boissons, caisse du livreur (2026-12-01)
+
+**Cause du blocage constaté** : la production n'avait AUCUN compte « Delivery Boy ». « Parti » restait grisé, « Livrée » impossible : 43
+livraisons restées prêtes, non encaissées, sans numéro fiscal ni points. La caisse le dit maintenant (alerte « Aucun livreur »).
+
+- **Accès par QR** : `POST /api/admin/pos-delivery/couriers/{id}/access` (permission `pos`) → QR + lien `APP_URL/livreur#acces=<code>` ;
+  `POST /api/frontend/delivery-access/redeem` (public) échange le code contre une session. Code aléatoire 192 bits, en mémoire sous
+  forme hachée, **usage unique**, 15 min (`delivery.access.ttl_minutes`), uniquement pour un « Delivery Boy » actif rattaché à une
+  branche ; lu dans le fragment `#`, effacé de l'adresse aussitôt. Une réponse unique pour tout code refusé. Audit à l'émission et à l'usage.
+  La session du livreur reste celle d'une connexion normale (480 min) : un QR par service.
+- **Boissons** (`DeliveryDrinks`) : lues comme la cuisine les lit (même collapse des formules, `KitchenTicketSymbolicFormatter`) — produit
+  boisson seul, ligne « BOISSON: X » de la consigne, addon de snapshot, phrase « Formule : … (X) » de la borne ; une boisson trouvée par
+  deux voies dans une ligne ne compte qu'une fois. Affichées en bleu sur l'écran du livreur, la page QR et le panneau de la caisse.
+  **Garde-fou d'écran (pas de contrôle serveur)** : « Je pars » reste grisé tant que les boissons de chaque commande prête ne sont pas
+  cochées ; « Remis au client » tant que « j'ai remis les boissons » n'est pas coché.
+- **Caisse du livreur** : paie (`driver_pay`, sortie) et argent rendu (`handover`, sortie) sont des mouvements de sa caisse ; ils sortent de
+  « espèces attendues ». Un rendu **déclaré par le livreur** (`POST /api/frontend/delivery-run/cash/handover`) reste « à confirmer » par la
+  caisse ; la caisse peut aussi enregistrer elle-même un argent reçu. **Monnaie gardée** (`kept_amount`, saisie à la clôture, ≤ espèces comptées)
+  = fond de départ du service suivant (ouvert à la première remise encaissée) ; sans saisie, tout est rendu comme avant. Migration additive
+  `2026_12_01_120000` (deux colonnes nullables). Le tiroir-caisse du restaurant n'est pas touché.
+- **Caisse des livreurs** (`/api/admin/pos-delivery/cash…`, permission `pos`) : liste des services ouverts et clôturés non validés, paie,
+  argent reçu, confirmation d'un rendu, clôture à la place du livreur, **validation** (rapprochement) refusée tant qu'un rendu reste à confirmer.
+- **Changer de livreur** : à « Livrée » la caisse peut choisir un autre livreur (remplaçant, sous-traitant) ; le serveur réattribue l'arrêt et la
+  commande puis remet sous l'identité du nouveau (l'argent va à sa caisse).
+- Tests : `DeliveryCashSettlementTest`, `DeliveryAccessLinkTest`, `DeliveryDrinksTest`, `TourneeItineraireTest`, `posCaisseLivreursEtAcces.spec.js`,
+  banc navigateur réel `tests/Playwright/livraison-livreur-caisse-2026-12-01.spec.js` (commande client → QR → boissons → remise → paie → rendu →
+  clôture → validation → **points crédités** → chaîne NF525).
+- **Reste ouvert** : l'impression du QR de remise sur le ticket (`DELIVERY_HANDOVER_QR_PRINT`, éteint) attend l'essai papier ; la régularisation des
+  43 anciennes commandes attend l'accord du propriétaire (effets : Z du jour, messages clients, caisse du livreur).

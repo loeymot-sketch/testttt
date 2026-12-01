@@ -60,6 +60,14 @@ return [
         'api/frontend/delivery-run/stops/*/deliver',
         // [LIVREUR CAISSE 2026-11-02] Clôture du service du livreur (espèces comptées) : un double appui ne doit rien rejouer.
         'api/frontend/delivery-run/cash/close',
+        // [CAISSE LIVREUR 2026-12-01] Argent rendu par le livreur, et gestes de la caisse sur sa caisse (paie, reçu, confirmation,
+        // clôture à sa place, validation) : chacun écrit un mouvement ou fige un service — un double appui ne doit rien rejouer.
+        'api/frontend/delivery-run/cash/handover',
+        'api/admin/pos-delivery/cash/*/pay',
+        'api/admin/pos-delivery/cash/*/receive',
+        'api/admin/pos-delivery/cash/*/close',
+        'api/admin/pos-delivery/cash/*/validate',
+        'api/admin/pos-delivery/cash/movements/*/confirm',
         // [LIVRAISON QR 2026-11-01] Validation de la remise par QR : encaissement à la porte + numéro fiscal, comme /deliver.
         'api/frontend/delivery-handover/confirm',
         // [GOAL REMARQUES 2026-10-03 · R-060] Même famille : suppression d'un geste des commandes

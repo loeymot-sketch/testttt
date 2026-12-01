@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Frontend;
 
 use App\Http\Controllers\Controller;
+use App\Models\DeliveryBoyCashMovement;
 use App\Models\DeliveryBoyCashSession;
 use App\Models\Scopes\BranchScope;
 use App\Models\User;
@@ -55,14 +56,12 @@ class DeliveryRunCashController extends Controller
     public function close(Request $request): JsonResponse
     {
         $user = $this->courier($request);
-        $counted = $request->input('counted_cash');
-        if (! is_int($counted) && ! is_float($counted) && ! (is_string($counted) && preg_match('/^\d+(\.\d{1,2})?$/', trim($counted)) === 1)) {
-            abort(422, 'Saisissez les espèces comptées (un nombre, par exemple 125,50).');
-        }
-        $counted = (float) $counted;
-        if ($counted < 0 || $counted > 1000000 || abs($counted * 100 - round($counted * 100)) > 0.0001) {
-            abort(422, 'Les espèces comptées doivent être un montant positif, au centime.');
-        }
+        $counted = $this->euros($request->input('counted_cash'), 'Saisissez les espèces comptées (un nombre, par exemple 125,50).', 'Les espèces comptées doivent être un montant positif, au centime.');
+        // [CAISSE LIVREUR 2026-12-01] Monnaie que le livreur GARDE (reportée au service suivant) ; absente = il a tout rendu.
+        $kept = $request->filled('kept_cash')
+            ? $this->euros($request->input('kept_cash'), 'La monnaie gardée doit être un nombre, par exemple 5,50.', 'La monnaie gardée doit être un montant positif, au centime.')
+            : null;
+        abort_if($kept !== null && $kept > $counted + 0.004, 422, 'La monnaie gardée ne peut pas dépasser les espèces comptées.');
 
         // Le service visé : celui que l'écran affichait (`session_id`) s'il est à moi, sinon mon service ouvert.
         $sessionId = $request->input('session_id');
@@ -95,7 +94,7 @@ class DeliveryRunCashController extends Controller
                 ));
             }
             try {
-                $closed = $this->sessions->closeSession((int) $session->id, $counted);
+                $closed = $this->sessions->closeSession((int) $session->id, $counted, $kept);
             } catch (HttpException $e) {
                 abort($e->getStatusCode(), 'La caisse n\'a pas pu être clôturée : voyez la caisse du restaurant.');
             }
@@ -104,6 +103,52 @@ class DeliveryRunCashController extends Controller
         }
 
         return response()->json(['status' => true, 'already' => false, 'data' => $this->payload($user, $closed)]);
+    }
+
+    /**
+     * [CAISSE LIVREUR 2026-12-01] « J'ai rendu X € au restaurant » : le livreur déclare l'argent qu'il vient de remettre pour ne pas
+     * garder toute la caisse sur lui. Le montant sort de « attendu » tout de suite ; la caisse le CONFIRME ensuite (jamais l'inverse :
+     * le livreur ne valide pas lui-même sa propre déclaration). Il ne peut pas rendre plus que ce qu'il est censé détenir.
+     */
+    public function handover(Request $request): JsonResponse
+    {
+        $user = $this->courier($request);
+        $amount = $this->euros($request->input('amount'), 'Saisissez le montant rendu (un nombre, par exemple 40).', 'Le montant rendu doit être positif, au centime.');
+        abort_if($amount < 0.01, 422, 'Le montant rendu doit être d\'au moins 0,01 €.');
+
+        $session = $this->sessions->findOpenSessionForDeliveryBoy((int) $user->branch_id, (int) $user->id);
+        abort_if($session === null, 422, 'Aucun service ouvert : vous n\'avez encore rien encaissé.');
+
+        $lock = Cache::lock('delivery-run-cash-move:'.$session->id, 15);
+        if (! $lock->get()) {
+            abort(409, 'Une opération est en cours, réessayez dans un instant.');
+        }
+        try {
+            $expected = (float) $this->recap->recap($session)['expected_cash'];
+            abort_if($amount > $expected + 0.004, 422, sprintf('Vous ne pouvez pas rendre plus que ce que vous devez avoir (%s €).', number_format($expected, 2, ',', ' ')));
+            $this->sessions->recordMovement(
+                (int) $session->id, DeliveryBoyCashMovement::TYPE_HANDOVER, $amount, DeliveryBoyCashMovement::DIRECTION_OUT,
+                null, 'Déclaré par le livreur', true
+            );
+        } finally {
+            $lock->release();
+        }
+
+        return response()->json(['status' => true, 'data' => ['open' => true] + $this->payload($user, $session->fresh())]);
+    }
+
+    /** Montant en euros, au centime, borné ; tout autre chose = 422 en français. */
+    private function euros(mixed $value, string $missing, string $invalid): float
+    {
+        if (! is_int($value) && ! is_float($value) && ! (is_string($value) && preg_match('/^\d+([.,]\d{1,2})?$/', trim($value)) === 1)) {
+            abort(422, $missing);
+        }
+        $n = (float) (is_string($value) ? str_replace(',', '.', trim($value)) : $value);
+        if ($n < 0 || $n > 1000000 || abs($n * 100 - round($n * 100)) > 0.0001) {
+            abort(422, $invalid);
+        }
+
+        return $n;
     }
 
     /** @return array<string,mixed> */
