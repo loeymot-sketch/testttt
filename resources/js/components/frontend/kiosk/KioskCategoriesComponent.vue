@@ -1,5 +1,9 @@
 <template>
-  <div class="kiosk-catalogue" data-testid="kiosk-categories-root">
+  <div
+    class="kiosk-catalogue"
+    :class="{ 'kiosk-catalogue--panier': panierVisible }"
+    data-testid="kiosk-categories-root"
+  >
     <div class="kiosk-catalogue-header">
       <div class="kiosk-catalogue-brand">
         <div class="kiosk-brand-thumb-wrap" aria-hidden="true">
@@ -95,6 +99,7 @@
           class="kiosk-sidebar"
           :aria-label="$t('kiosk.catalog.categories_nav_label')"
           role="navigation"
+          :style="sidebarStyle"
           data-testid="kiosk-categories-sidebar"
         >
           <button type="button"
@@ -134,6 +139,11 @@
               :key="`${selectedCategoryId}-${kioskSandwichSubcolumn || 'sig'}`"
               class="kiosk-product-zone-transition"
             >
+              <!-- [BORNE COMPACTE 2026-11-24] Le nom de la catégorie est déjà écrit dans le bandeau
+                   du haut ET sur la tuile active : ce titre le répétait une troisième fois et
+                   prenait 91 px aux produits. Il reste dans la page pour les lecteurs d'écran
+                   (c'est le h1) ; il n'occupe plus de place. Le compteur « 6 produits » ne dit
+                   rien que l'écran ne montre déjà : toute la catégorie tient à l'écran. -->
               <div class="kiosk-product-zone-header">
                 <h1 class="kiosk-zone-title" data-testid="kiosk-categories-zone-title">{{ selectedCategoryDisplayName }}</h1>
                 <p class="kiosk-zone-subtitle" data-testid="kiosk-categories-zone-count">
@@ -244,14 +254,22 @@
       <!-- FoodKing brand V2 (2026-05-10) — Cart bottom-sheet visible direct
            sur la welcome page dès qu'un item est ajouté. Remplace le toast
            d'ajout (owner refuse les notifications). -->
+      <!-- [BORNE COMPACTE 2026-11-24] `show-count` à faux : le nombre d'articles est écrit juste
+           en dessous, dans la barre du bas. Il n'a pas à l'être deux fois à 100 px d'écart. -->
       <KsCartBottomSheet
         :items="cartItems"
         :catalog="allItems || []"
         :format-price="formatPrice"
+        :show-count="false"
         @increment="incrementCartItem"
         @decrement="decrementCartItem"
       />
 
+      <!-- [BORNE COMPACTE 2026-11-24] UNE SEULE LIGNE de 70 px (118 avant).
+           Panier vide : « 0 article · 0,00 € » ne sert à rien, la ligne du résumé est masquée et
+           il reste Abandonner | Payer. Panier rempli : Abandonner | articles + total | Payer.
+           Le balisage ne change pas (mêmes éléments, mêmes data-testid) : seule la mise en
+           place change, en CSS. -->
       <div
         class="kiosk-bottom-bar"
         role="region"
@@ -447,6 +465,18 @@ export default {
     /** Expose le nombre d'articles au CSS — c'est lui qui divise la hauteur disponible. */
     productGridStyle() {
       return { '--kiosk-produits': String(Math.max(1, this.catalogProducts.length)) };
+    },
+    /**
+     * [BORNE COMPACTE 2026-11-24] Nombre de catégories, exposé au CSS comme le nombre d'articles
+     * ci-dessus : la photo d'une tuile garde la taille voulue par le propriétaire tant que toutes
+     * les catégories tiennent à l'écran, et ne rétrécit que du strict nécessaire sinon.
+     */
+    sidebarStyle() {
+      return { '--kiosk-categories': String(Math.max(1, (this.sidebarCategories || []).length)) };
+    },
+    /** La bande « Votre commande » est affichée — même condition que KsCartBottomSheet. */
+    panierVisible() {
+      return Array.isArray(this.cartItems) && this.cartItems.length > 0;
     },
     customerAllergenCodes() {
       // Alimenté par scan loyalty — sinon vide. Lu depuis le store kioskSettings.
@@ -997,10 +1027,22 @@ export default {
   background: var(--kiosk-page-bg, var(--kiosk-bg));
   overflow: hidden;
   position: relative;
+  /* [BORNE COMPACTE 2026-11-24] Les trois hauteurs fixes de l'écran, nommées UNE fois : la
+     grille des produits et la colonne des catégories en déduisent la place qui leur reste.
+     --kiosk-bottom-bar-h est aussi lue par KsCartBottomSheet pour se poser sur la barre. */
+  --kiosk-header-h: 96px;
+  --kiosk-bottom-bar-h: 70px;
+  --kiosk-strip-h: 0px;
+}
+
+/* Un article au panier : la bande « Votre commande » (144 px mesurés, pastille masquée)
+   s'ajoute au-dessus de la barre. Tout ce qui se calcule sur la hauteur disponible la retranche. */
+.kiosk-catalogue--panier {
+  --kiosk-strip-h: 144px;
 }
 
 .kiosk-catalogue-header {
-  height: 96px;
+  height: var(--kiosk-header-h, 96px);
   padding-block: 0;
   padding-inline: 24px 30px;
   display: flex;
@@ -1196,7 +1238,30 @@ export default {
 .kiosk-sidebar {
   background: var(--kiosk-surface);
   border-inline-end: 1px solid var(--kiosk-border);
-  padding: 10px 8px 128px;
+  /* [BORNE COMPACTE 2026-11-24] TOUTES les catégories à l'écran, sans défilement.
+     Mesuré à 1080×1920 : 207 px par tuile, donc 8 catégories visibles sur 10 — Desserts et
+     Boissons étaient sous le bord, sans rien pour dire qu'il fallait faire défiler.
+     On reprend ce qui a été fait pour les produits : la hauteur se CALCULE sur le nombre.
+     La photo garde la taille demandée par le propriétaire le 2026-07-11 (clamp 104–132 px)
+     tant que tout tient ; ce sont d'abord les BLANCS de la tuile qui ont été resserrés
+     (marges 18/16 → 8, intervalle 12 → 6, écart entre tuiles 14 → 8). Elle ne rétrécit que
+     du strict nécessaire ensuite, et jamais sous 96 px : au-delà, la colonne défile. */
+  --kiosk-cat-pad: 8px;
+  --kiosk-cat-gap: 6px;
+  --kiosk-cat-marge: 8px;
+  --kiosk-cat-nom: calc(clamp(16px, 1.5vw, 20px) * 1.12);
+  /* Une tuile sans sa photo : 2 bordures + 2 marges intérieures + le nom + l'intervalle + l'écart. */
+  --kiosk-cat-hors-photo: calc(4px + 2 * var(--kiosk-cat-pad) + var(--kiosk-cat-nom) + var(--kiosk-cat-gap) + var(--kiosk-cat-marge));
+  /* Place libre : l'écran moins le bandeau, la marge haute (10 px), la barre du bas, la bande du
+     panier, et 6 px de garde pour les arrondis de sous-pixels. */
+  --kiosk-cat-dispo: calc(100vh - var(--kiosk-header-h) - 10px - var(--kiosk-bottom-bar-h) - var(--kiosk-strip-h) - 6px);
+  --kiosk-cat-photo: clamp(
+    96px,
+    calc(var(--kiosk-cat-dispo) / var(--kiosk-categories, 10) - var(--kiosk-cat-hors-photo)),
+    clamp(104px, 11vw, 132px)
+  );
+  /* Réserve du bas : la barre, la bande du panier, 4 px (la dernière tuile apporte déjà ses 8 px). */
+  padding: 10px 8px calc(var(--kiosk-bottom-bar-h) + var(--kiosk-strip-h) + 4px);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
@@ -1219,10 +1284,10 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 18px 12px 16px;
-  margin-bottom: 14px;
-  border-radius: 24px;
+  gap: var(--kiosk-cat-gap, 6px);
+  padding: var(--kiosk-cat-pad, 8px) 10px;
+  margin-bottom: var(--kiosk-cat-marge, 8px);
+  border-radius: 22px;
   cursor: pointer;
   transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
@@ -1239,9 +1304,12 @@ export default {
 }
 
 .kiosk-sidebar-thumb-wrap {
-  /* [BORNE-UX 2026-07-11] Miniature catégorie agrandie (~74→120px). */
-  width: clamp(104px, 11vw, 132px);
-  height: clamp(104px, 11vw, 132px);
+  /* [BORNE-UX 2026-07-11] Miniature catégorie agrandie (~74→120px).
+     [BORNE COMPACTE 2026-11-24] Même taille tant que toutes les catégories tiennent ; sinon la
+     taille calculée dans .kiosk-sidebar (--kiosk-cat-photo), bornée entre 96 px et cette taille. */
+  width: var(--kiosk-cat-photo, clamp(104px, 11vw, 132px));
+  height: var(--kiosk-cat-photo, clamp(104px, 11vw, 132px));
+  flex-shrink: 0;
   border-radius: 50%;
   overflow: hidden;
   background: var(--kiosk-product-media-bg, var(--kiosk-surface-alt));
@@ -1272,7 +1340,7 @@ export default {
   color: var(--kiosk-text);
   text-align: center;
   text-transform: uppercase;
-  min-height: 24px;
+  min-height: var(--kiosk-cat-nom, 20px);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1287,17 +1355,12 @@ export default {
 .kiosk-product-zone {
   background: transparent;
   overflow-y: auto;
-  padding: 22px 28px 142px;
+  /* [BORNE COMPACTE 2026-11-24] Le premier produit s'aligne sur la première catégorie (10 px
+     sous le bandeau, 22 avant), et la réserve du bas suit la barre (70 px) et la bande du
+     panier (144 px quand elle est là) au lieu de deux constantes — 142 et 300 px — écrites
+     pour l'ancienne barre de 118 px. */
+  padding: 10px 28px calc(var(--kiosk-bottom-bar-h) + var(--kiosk-strip-h) + 10px);
   scrollbar-width: none;
-}
-
-/* FoodKing brand V3 (2026-05-10) — sheet horizontal compact ~150px.
-   Padding total = 150 (sheet) + 118 (bar) + 32 (clearance) ≈ 300px. */
-.kiosk-catalogue:has([data-testid="kiosk-cart-bottom-sheet"]) .kiosk-product-zone {
-  padding-bottom: 300px;
-}
-.kiosk-catalogue:has([data-testid="kiosk-cart-bottom-sheet"]) .kiosk-sidebar {
-  padding-bottom: 300px;
 }
 
 .kiosk-product-zone::-webkit-scrollbar { display: none; }
@@ -1321,8 +1384,20 @@ export default {
   opacity: 0;
 }
 
+/* [BORNE COMPACTE 2026-11-24] Titre de zone : présent pour les lecteurs d'écran, sans place à
+   l'écran (cf. commentaire du gabarit). Le compteur, lui, est retiré de l'affichage ET de la
+   lecture : la liste des produits annonce déjà son nombre d'éléments. */
 .kiosk-product-zone-header {
-  padding: 2px 4px 18px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .kiosk-zone-title {
@@ -1342,6 +1417,7 @@ export default {
 }
 
 .kiosk-zone-subtitle {
+  display: none;
   margin: 4px 0 0;
   font-size: 14px;
   color: var(--kiosk-text-mute);
@@ -1358,8 +1434,18 @@ export default {
   /* Hauteur utile entre le haut de la grille et la barre du panier — MESURÉE sur la
      borne (1592 px sur 1920), pas estimée. On garde 1 % de marge : à 82,9 vh pile,
      l'arrondi des sous-pixels faisait dépasser la dernière carte de 2 px, et le
-     dernier produit disparaissait sous la barre du panier. */
-  --kiosk-zone: 82vh;
+     dernier produit disparaissait sous la barre du panier.
+     [BORNE COMPACTE 2026-11-24] Le titre de zone (91 px) et la ligne « 0 article » de la
+     barre (48 px) ne prennent plus de place : la hauteur utile passe de 1574 à 1734 px sur
+     1920, rendue aux cartes. Elle se déduit maintenant des hauteurs réelles (bandeau, barre,
+     bande du panier, 10 px de marge haute + 10 px de garde) — donc elle RÉTRÉCIT quand la
+     bande du panier apparaît, et la dernière carte ne passe plus dessous (mesuré avant :
+     6e sandwich recouvert). Le `max` garde 82vh en plancher : sur une borne en paysage
+     (1280×800) le calcul donnerait des cartes plus petites qu'avant, ce qu'on refuse. */
+  --kiosk-zone: max(
+    82vh,
+    calc(100vh - var(--kiosk-header-h, 96px) - var(--kiosk-bottom-bar-h, 70px) - var(--kiosk-strip-h, 0px) - 20px)
+  );
   /* L'espacement se resserre quand les produits se multiplient : à 15 boissons,
      14 intervalles de 24 px mangeraient 336 px, soit un cinquième de l'écran. */
   --kiosk-gap: max(10px, calc(24px - (var(--kiosk-produits) - 3) * 1.5px));
@@ -1603,28 +1689,57 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 
+/* [BORNE COMPACTE 2026-11-24] Barre du bas sur UNE ligne (cf. commentaire du gabarit).
+   `.kiosk-bottom-actions` s'efface (display: contents) pour que ses deux boutons se rangent
+   dans la même grille que le résumé, sans toucher au balisage. */
 .kiosk-bottom-bar {
   position: absolute;
   inset-inline: 0;
   bottom: 0;
-  height: 118px;
+  height: var(--kiosk-bottom-bar-h, 70px);
   display: grid;
-  grid-template-rows: 48px 70px;
+  grid-template-rows: 100%;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   background: var(--kiosk-surface);
   border-top: 1px solid var(--kiosk-border);
   box-shadow: var(--kiosk-shadow-sticky);
   z-index: 20;
 }
 
+/* Panier vide : rien à résumer. */
 .kiosk-bottom-summary {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  border-bottom: 1px solid var(--kiosk-border);
+  display: none;
+  grid-row: 1;
+  grid-column: 2;
+  grid-template-columns: auto auto;
 }
 
 .kiosk-bottom-actions {
+  display: contents;
+}
+
+.kiosk-bottom-abandon {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.kiosk-bottom-pay {
+  grid-row: 1;
+  grid-column: -2 / -1;
+}
+
+/* Panier rempli : Abandonner | articles + total | Payer. */
+.kiosk-catalogue--panier .kiosk-bottom-bar {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.kiosk-catalogue--panier .kiosk-bottom-summary {
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
+}
+
+.kiosk-bottom-cart {
+  padding: 0 22px;
+  white-space: nowrap;
 }
 
 .kiosk-bottom-abandon,

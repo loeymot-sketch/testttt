@@ -10,6 +10,24 @@
       aria-live="polite"
       data-testid="kiosk-payment-counter-route"
     >
+      <!-- [BORNE COMPACTE 2026-11-24] Retour au panier. L'écran « paiement à la caisse » n'avait
+           aucune sortie : un client qui voulait corriger sa commande devait attendre la remise à
+           zéro de deux minutes. Même geste, même cible et même garde que le bouton retour de
+           l'écran des modes de paiement plus bas ; aucune logique de paiement n'est touchée.
+           Absent dès que la commande part (envoi en cours ou envoyée). -->
+      <button
+        v-if="!submitting && !submitted"
+        type="button"
+        class="kiosk-pay-back kiosk-pay-back--counter"
+        @click="$router.replace({ name: 'kiosk.cart' })"
+        :disabled="submitting"
+        :aria-label="$t('kiosk.back')"
+        data-testid="kiosk-payment-counter-back"
+      >
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M19 12H5M5 12L12 19M5 12L12 5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
       <div class="kiosk-pay-counter-icon" aria-hidden="true">
         <svg width="120" height="120" viewBox="0 0 120 120" fill="none">
           <circle cx="60" cy="60" r="58" stroke="#F4501E" stroke-width="3"/>
@@ -1147,12 +1165,23 @@ export default {
   background: var(--kiosk-page-bg, #FFFFFF);
   color: var(--kiosk-text, #0F0F0F);
   text-align: center;
+  /* Repère du bouton retour, posé dans le coin comme sur le panier. */
+  position: relative;
+}
+.kiosk-pay-back--counter {
+  position: absolute;
+  top: 24px;
+  inset-inline-start: 32px;
+  z-index: 1;
 }
 .kiosk-pay-counter-icon {
   margin-bottom: 8px;
 }
 .kiosk-pay-counter-title {
   font-size: clamp(36px, 5vw, 56px);
+  /* [BORNE COMPACTE 2026-11-24] Interligne propre : le titre héritait de 24 px pour des lettres
+     de 54 et débordait de sa boîte, sur la ligne du dessous. Idem pour le sous-titre (30 px). */
+  line-height: 1.1;
   font-weight: 900;
   margin: 0;
   color: var(--kiosk-text, #0F0F0F);
@@ -1161,6 +1190,7 @@ export default {
 }
 .kiosk-pay-counter-sub {
   font-size: clamp(22px, 2.8vw, 32px);
+  line-height: 1.2;
   font-weight: 700;
   color: var(--kiosk-primary, #F4501E);
   margin: 0;
@@ -1202,6 +1232,7 @@ export default {
 }
 .kiosk-pay-name-label {
   font-size: clamp(20px, 2.4vw, 28px);
+  line-height: 1.2;
   font-weight: 800;
   color: var(--kiosk-text, #0F0F0F);
 }
@@ -1220,8 +1251,47 @@ export default {
 }
 .kiosk-pay-name-input::placeholder { color: var(--kiosk-text-muted, #5A5A5A); font-weight: 600; font-size: clamp(20px, 2.6vw, 28px); }
 /* Clavier ouvert : on réserve sa place sous le contenu, qui se recentre dans la partie visible — le bouton
-   « Confirmer » n'est plus coupé en deux par le clavier sur les bornes de moins de 1750 px de haut. */
-.kiosk-pay-counter-route--vk { box-sizing: border-box; padding-bottom: calc(44vh + 16px); }
+   « Confirmer » n'est plus coupé en deux par le clavier sur les bornes de moins de 1750 px de haut.
+   [BORNE COMPACTE 2026-11-24] La réserve était de 44vh (845 px sur 1920) pour un clavier de 461 px : le champ
+   du prénom se retrouvait à 733 px des touches, avec 547 px de vide entre « Confirmer » et le clavier. Le
+   clavier n'est plus posé PAR-DESSUS l'écran : il prend sa place réelle en bas de la colonne, et le
+   formulaire occupe tout le reste, calé contre lui. Plus aucune hauteur de clavier à deviner ici. */
+.kiosk-pay-counter-route--vk {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  justify-content: flex-end;
+  padding-bottom: 24px;
+}
+.kiosk-payment > .ks-vkeyb {
+  position: static;
+  flex: 0 0 auto;
+  /* Le clavier fait 461 px ; plafonné à 36vh il perdait sa dernière rangée (effacer, espace, OK)
+     sous le bord de l'écran dès 1080 px de haut — mesuré à 1280×800 : OK hors écran, « Confirmer »
+     caché derrière les touches, aucune issue. Posé dans la colonne, il garde ses six rangées. */
+  max-height: none;
+}
+/* Bornes basses (paysage) : clavier ouvert, il reste peu de hauteur au-dessus des touches. On retire
+   d'abord ce qui décore ou répète (pictogramme, sous-titre), puis sous 900 px le titre et l'aide,
+   pour que le montant, le champ et « Confirmer » restent TOUJOURS visibles au-dessus du clavier.
+   Tout revient dès que le clavier se ferme. Sans effet sur la borne 1080×1920. */
+@media (max-height: 1250px) {
+  .kiosk-pay-counter-route--vk { gap: 12px; padding-top: 16px; padding-bottom: 12px; }
+  .kiosk-pay-counter-route--vk .kiosk-pay-counter-icon,
+  .kiosk-pay-counter-route--vk .kiosk-pay-counter-sub { display: none; }
+  .kiosk-pay-counter-route--vk .kiosk-pay-counter-total { box-sizing: border-box; min-height: 116px; margin-top: 0; padding-block: 10px; }
+  .kiosk-pay-counter-route--vk .kiosk-pay-counter-total strong { font-size: 64px; }
+  .kiosk-pay-counter-route--vk .kiosk-pay-name { margin-top: 0; }
+}
+@media (max-height: 900px) {
+  .kiosk-pay-counter-route--vk { gap: 10px; padding-top: 8px; }
+  .kiosk-pay-counter-route--vk .kiosk-pay-counter-title,
+  .kiosk-pay-counter-route--vk .kiosk-pay-name-hintbox { display: none; }
+  .kiosk-pay-counter-route--vk .kiosk-btn-confirm { min-height: 72px; padding-block: 12px; }
+  .kiosk-pay-counter-route--vk .kiosk-pay-counter-total { gap: 6px; min-height: 96px; padding-block: 8px; }
+  .kiosk-pay-counter-route--vk .kiosk-pay-counter-total strong { font-size: 56px; }
+}
 .kiosk-pay-name-hintbox { min-height: 2.8em; display: flex; align-items: flex-start; justify-content: center; }
 .kiosk-pay-name-input--active { border-color: var(--kiosk-primary, #F4501E); box-shadow: 0 0 0 5px rgba(244, 80, 30, 0.18); }
 .kiosk-pay-name-input--ok { border-color: #15803D; }
@@ -1282,6 +1352,7 @@ export default {
 
 .kiosk-pay-title {
   font-size: clamp(30px, 4vw, 44px);
+  line-height: 1.1;
   font-weight: 900;
   color: var(--kiosk-text);
   margin: 0 0 4px;

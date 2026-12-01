@@ -938,7 +938,10 @@ test.describe('Audit borne multi-produits vers KDS', () => {
       if (selectedOrderType === orderTypeEnum.KIOSK) {
         await kioskPage.getByTestId('kiosk-cart-order-type-dinein').click({ timeout: 10_000 });
       } else {
-        await kioskPage.getByTestId('kiosk-cart-order-type-takeaway').click({ timeout: 10_000 });
+        // [BORNE COMPACTE 2026-11-24] Le sélecteur est masqué quand « À emporter » est le seul choix et qu'il est déjà pris :
+        // on ne clique que s'il est affiché (sinon le type est déjà « À emporter »).
+        const emporter = kioskPage.getByTestId('kiosk-cart-order-type-takeaway');
+        if (await emporter.isVisible().catch(() => false)) await emporter.click({ timeout: 10_000 });
       }
       await kioskPage.getByTestId('kiosk-cart-checkout').click();
       await proceedPastUpsellIfNeeded(kioskPage, notes);

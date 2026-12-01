@@ -16,7 +16,9 @@
     >
       <div class="kiosk-cart-strip-header">
         <span class="kiosk-cart-strip-title">{{ headerLabel }}</span>
-        <span class="kiosk-cart-strip-count" data-testid="kiosk-cart-bottom-sheet-count">
+        <!-- [BORNE COMPACTE 2026-11-24] v-show et non v-if : la pastille reste dans la page (même
+             data-testid) quand l'écran qui porte la bande affiche déjà le nombre d'articles. -->
+        <span v-show="showCount" class="kiosk-cart-strip-count" data-testid="kiosk-cart-bottom-sheet-count">
           {{ totalCount }} {{ totalCount > 1 ? itemPluralLabel : itemSingularLabel }}
         </span>
       </div>
@@ -131,6 +133,12 @@ export default {
         catalog: {
             type: Array,
             default: () => [],
+        },
+        // [BORNE COMPACTE 2026-11-24] Pastille « N articles » de l'en-tête. Le catalogue la masque :
+        // sa barre du bas, juste dessous, écrit déjà ce nombre. Affichée par défaut ailleurs.
+        showCount: {
+            type: Boolean,
+            default: true,
         },
     },
     emits: ['increment', 'decrement'],
