@@ -299,7 +299,10 @@
             var head = '<div class="wave"><h3>Départ ' + jour + w.time + ' · ' + w.stops.length + ' livraison' + (w.stops.length > 1 ? 's' : '') + '</h3></div>';
             var go = pending.length
                 ? '<button class="btn" data-depart="' + w.wave_at + '"' + (ready ? '' : ' disabled') + '>Je pars (' + ready + '/' + pending.length + ' prête' + (ready > 1 ? 's' : '') + ')</button>' : '';
-            return head + tourHtml(w.tour) + go + w.stops.map(stopHtml).join('');
+            // [ITINÉRAIRE TOURNÉE 2026-12-01] Une livraison : aller direct. Plusieurs : un seul trajet, dans l'ordre de passage.
+            var route = w.itinerary_url && w.itinerary_stops > 1
+                ? '<a class="btn sec" style="margin:8px 0" data-testid="livreur-itineraire" href="' + esc(w.itinerary_url) + '" target="_blank" rel="noopener">🗺️ Itinéraire complet (' + w.itinerary_stops + ' clients)</a>' : '';
+            return head + tourHtml(w.tour) + go + route + w.stops.map(stopHtml).join('');
         }).join('');
     }
 

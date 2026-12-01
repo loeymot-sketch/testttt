@@ -188,6 +188,11 @@
             + (waze ? '<div class="grid2"><a class="btn" href="' + esc(waze) + '" target="_blank" rel="noopener noreferrer">Waze</a>'
                 + (maps ? '<a class="btn sec" href="' + esc(maps) + '" target="_blank" rel="noopener noreferrer">Plans</a>' : '<span></span>') + '</div>' : '')
             + '<div>' + esc(s.customer_name || 'Client') + (tel ? ' · <a class="tel" href="tel:' + esc(tel) + '">' + esc(s.customer_phone) + '</a>' : '') + '</div></div>';
+        // [ITINÉRAIRE TOURNÉE 2026-12-01] Plusieurs commandes dans le sac : le trajet de toute la tournée, dans l'ordre de passage.
+        var round = safeUrl(s.itinerary_url, ['https://www.google.com/maps/dir/?']);
+        if (round && Number(s.itinerary_stops) > 1) {
+            html += '<a class="btn sec" style="margin-bottom:12px" data-testid="remise-itineraire" href="' + esc(round) + '" target="_blank" rel="noopener noreferrer">🗺️ Itinéraire de toute la tournée (' + Number(s.itinerary_stops) + ' clients)</a>';
+        }
 
         // [LIVREUR CAISSE 2026-11-02] « En plusieurs fois » : espèces / carte / titre-restaurant, la somme doit être le total de la commande.
         var btns = modes.slice();

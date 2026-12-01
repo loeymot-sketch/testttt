@@ -343,8 +343,19 @@ class DeliveryHandoverService
         $addr = $order->address;
         $hasPoint = $addr && is_numeric($addr->latitude) && is_numeric($addr->longitude);
         $chosen = $due['collect_method'];
+        // [ITINÉRAIRE TOURNÉE 2026-12-01] Le livreur qui scanne un ticket mais porte plusieurs commandes de la même tournée
+        // reçoit aussi l'itinéraire complet. Mêmes bornes que l'arrêt scanné : même livreur, même restaurant, même départ.
+        $round = app(DeliveryWaveService::class)->itinerary(
+            DeliveryStop::query()->withoutGlobalScope(BranchScope::class)
+                ->where('branch_id', $stop->branch_id)->where('delivery_boy_id', $stop->delivery_boy_id)
+                ->where('wave_at', $stop->wave_at)->whereNull('delivered_at')
+                ->with(['order' => fn ($q) => $q->withoutGlobalScope(BranchScope::class), 'order.address'])
+                ->get()
+        );
 
         return [
+            'itinerary_url'    => $round['url'],
+            'itinerary_stops'  => $round['stops'],
             'order_number'     => $order->order_serial_no,
             'customer_name'    => $order->user?->name,
             // [SUPERVISION 2026-11-10] Même téléphone que le ticket, la caisse et la tournée (`CoordonneesClientTicket`) : un numéro

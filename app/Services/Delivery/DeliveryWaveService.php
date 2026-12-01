@@ -142,29 +142,7 @@ class DeliveryWaveService
         }
 
         $branch = Branch::query()->find($branchId);
-        $cursor = [(float) $branch?->latitude, (float) $branch?->longitude];
-        $remaining = $stops->all();
-        $ordered = [];
-
-        while ($remaining) {
-            $bestIdx = null;
-            $bestDist = INF;
-            foreach ($remaining as $i => $stop) {
-                $p = $this->coords($stop);
-                $d = $p ? $this->km($cursor, $p) : 9999.0;
-                if ($d < $bestDist) {
-                    $bestDist = $d;
-                    $bestIdx = $i;
-                }
-            }
-            $stop = $remaining[$bestIdx];
-            unset($remaining[$bestIdx]);
-            $ordered[] = $stop;
-            $p = $this->coords($stop);
-            if ($p) {
-                $cursor = $p;
-            }
-        }
+        $ordered = $this->bestOrder([(float) $branch?->latitude, (float) $branch?->longitude], $stops->all());
 
         // [2026-10-23] ETA d'ARRIVÉE (aller simple, ce que voit le client) sur itinéraire routier réel quand il est disponible.
         // Chemin de CRÉATION de commande (appelé dans la transaction d'assign(), verrous tenus) : AUCUN appel réseau ici —
@@ -173,6 +151,93 @@ class DeliveryWaveService
         foreach ($ordered as $idx => $stop) {
             $stop->forceFill(['sequence' => $idx + 1, 'eta_minutes' => $plan['arrivals'][$idx]])->save();
         }
+    }
+
+    /** Au-delà, essayer tous les ordres coûte trop cher (8! = 40 320 ; la tournée est plafonnée bien en dessous). */
+    private const MAX_EXACT_ORDER = 8;
+
+    /**
+     * [ITINÉRAIRE TOURNÉE 2026-12-01 · propriétaire : « pas d'allers-retours entre les clients »] L'ordre de passage qui rend la
+     * tournée ENTIÈRE (restaurant → arrêts → restaurant) la plus courte. Le « plus proche voisin » d'avant choisissait le
+     * prochain saut et pouvait obliger à retraverser. À longueur égale (une boucle se parcourt dans les deux sens), on garde
+     * l'ordre qui fait le moins attendre les clients. Arrêts sans point GPS : à la fin, dans leur ordre.
+     *
+     * @param  array{0: float, 1: float}  $home
+     * @param  array<int, DeliveryStop>  $stops
+     * @return list<DeliveryStop>
+     */
+    private function bestOrder(array $home, array $stops): array
+    {
+        $located = [];
+        $unlocated = [];
+        foreach ($stops as $stop) {
+            $p = $this->coords($stop);
+            $p ? $located[] = [$stop, $p] : $unlocated[] = $stop;
+        }
+
+        if (count($located) > self::MAX_EXACT_ORDER) {
+            $ordered = [];
+            $cursor = $home;
+            while ($located) {
+                usort($located, fn ($x, $y) => $this->km($cursor, $x[1]) <=> $this->km($cursor, $y[1]));
+                [$stop, $cursor] = array_shift($located);
+                $ordered[] = $stop;
+            }
+
+            return array_merge($ordered, $unlocated);
+        }
+
+        $best = [];
+        $bestKey = [INF, INF];
+        // $waited = somme des distances parcourues avant chaque client : à boucle égale, on sert les clients au plus tôt.
+        $explore = function (array $path, array $left, float $dist, float $waited, array $cursor) use (&$explore, &$best, &$bestKey, $home) {
+            if (! $left) {
+                $key = [round($dist + $this->km($cursor, $home), 3), round($waited, 3)];
+                if ($key < $bestKey) {
+                    [$bestKey, $best] = [$key, $path];
+                }
+
+                return;
+            }
+            foreach ($left as $i => $node) {
+                $rest = $left;
+                unset($rest[$i]);
+                $next = $dist + $this->km($cursor, $node[1]);
+                $explore([...$path, $node], $rest, $next, $waited + $next, $node[1]);
+            }
+        };
+        $explore([], $located, 0.0, 0.0, $home);
+
+        return array_merge(array_column($best, 0), $unlocated);
+    }
+
+    /**
+     * Lien d'itinéraire (Google Maps, gratuit, sans clé) des arrêts ENCORE À FAIRE, dans l'ordre de passage : un seul arrêt →
+     * trajet direct ; plusieurs → les étapes dans l'ordre, le dernier client en destination. L'appelant fournit les arrêts de
+     * SON livreur (un arrêt confié à Uber n'a plus de livreur à nous).
+     *
+     * @param  iterable<DeliveryStop>  $stops  avec `order.address` chargés
+     * @return array{url: ?string, stops: int}
+     */
+    public function itinerary(iterable $stops): array
+    {
+        $points = collect($stops)
+            ->filter(fn (DeliveryStop $s) => $s->delivered_at === null && $s->order && ! DeliveryStopActions::isCancelled($s->order))
+            ->sortBy(fn (DeliveryStop $s) => $s->sequence ?? PHP_INT_MAX)
+            ->map(fn (DeliveryStop $s) => $this->coords($s))
+            ->filter()
+            ->map(fn (array $p) => $p[0] . ',' . $p[1])
+            ->values();
+        if ($points->isEmpty()) {
+            return ['url' => null, 'stops' => 0];
+        }
+
+        $query = ['api' => 1, 'destination' => $points->last(), 'travelmode' => 'driving'];
+        if ($points->count() > 1) {
+            $query['waypoints'] = $points->slice(0, -1)->implode('|');
+        }
+
+        return ['url' => 'https://www.google.com/maps/dir/?' . http_build_query($query), 'stops' => $points->count()];
     }
 
     /**

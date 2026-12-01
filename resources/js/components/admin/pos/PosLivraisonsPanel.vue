@@ -42,6 +42,13 @@
             </div>
         </header>
 
+        <!-- [LIVRAISONS CAISSE 2026-12-01] Sans compte livreur, « Parti » reste grisé et rien ne se solde : le dire, avec la
+             marche à suivre. 43 livraisons sont restées bloquées cinq semaines faute de ce message. -->
+        <p v-if="dernierChargement && couriers.length === 0 && total > 0" class="lv__sans-livreur" role="alert" data-testid="pos-livraisons-sans-livreur">
+            Aucun livreur n'est enregistré : les livraisons ne peuvent ni partir ni être encaissées. Depuis le compte administrateur :
+            <a href="/admin/delivery-boys">Ajouter un livreur</a>
+        </p>
+
         <!-- [CAISSE COMPACTE 2026-11-24] Sans livraison, le panneau tient sur UNE ligne (titre + les deux réglages) :
              la phrase reste lue par les lecteurs d'écran, et la fraîcheur ne s'affiche que périmée (relevé de plus de
              deux minutes = panne, pas un moment calme). -->
@@ -56,9 +63,22 @@
 
         <template v-for="etape in etapesAffichees" :key="etape.id">
             <h3 class="lv__etape" :data-testid="`pos-livraisons-etape-${etape.id}`">
-                <span aria-hidden="true">{{ etape.icone }}</span> {{ etape.libelle }} ({{ etape.arrets.length }})
+                <!-- [LIVRAISONS CAISSE 2026-12-01 · « ceux qui sont partis me chargent l'écran »] Repliée : une ligne, le suivi à la demande. -->
+                <button
+                    v-if="etape.id === 'enRoute'"
+                    type="button"
+                    class="lv__repli"
+                    :aria-expanded="suiviOuvert ? 'true' : 'false'"
+                    data-testid="pos-livraisons-suivi"
+                    @click="suiviOuvert = !suiviOuvert"
+                >
+                    <span aria-hidden="true">{{ etape.icone }}</span> {{ etape.libelle }} ({{ etape.arrets.length }})
+                    <span v-if="duEnRoute > 0" class="lv__repli-du">· {{ prix(duEnRoute) }} à encaisser</span>
+                    <span class="lv__repli-action">{{ suiviOuvert ? 'Masquer' : 'Voir le suivi' }}</span>
+                </button>
+                <template v-else><span aria-hidden="true">{{ etape.icone }}</span> {{ etape.libelle }} ({{ etape.arrets.length }})</template>
             </h3>
-            <ul class="lv__liste" role="list">
+            <ul v-if="etape.id !== 'enRoute' || suiviOuvert" class="lv__liste" role="list">
                 <li
                     v-for="a in etape.arrets"
                     :key="a.id"
@@ -112,7 +132,28 @@
 
                         <!-- 🛵 En route (ou prête, livreur revenu) : « Livrée », encaissement compris. -->
                         <template v-if="etape.id === 'enRoute'">
-                            <template v-if="confirmation === a.id && Number(a.amount_due) > 0">
+                            <template v-if="confirmation === a.id && Number(a.amount_due) > 0 && deux === a.id">
+                                <label class="lv__deux">Espèces
+                                    <input
+                                        v-model="especes"
+                                        type="text"
+                                        inputmode="decimal"
+                                        class="lv__montant"
+                                        :data-testid="`pos-livraison-especes-${a.id}`"
+                                        placeholder="0,00"
+                                    /> €
+                                </label>
+                                <span class="lv__question" :data-testid="`pos-livraison-carte-${a.id}`">Carte : {{ especesCents(a) === null ? '—' : prix((duCents(a) - especesCents(a)) / 100) }}</span>
+                                <button
+                                    type="button"
+                                    class="lv__cta lv__cta--livree"
+                                    :disabled="enCours === a.id || especesCents(a) === null"
+                                    :data-testid="`pos-livraison-deux-valider-${a.id}`"
+                                    @click="livreeEnDeux(a)"
+                                >{{ enCours === a.id ? '…' : '✅ Valider' }}</button>
+                                <button type="button" class="lv__lien" @click="deux = null">Retour</button>
+                            </template>
+                            <template v-else-if="confirmation === a.id && Number(a.amount_due) > 0">
                                 <span class="lv__question">Encaissé en :</span>
                                 <button
                                     v-for="m in moyens"
@@ -122,8 +163,15 @@
                                     :class="{ 'lv__cta--moyen-client': m.mode === a.collect_method }"
                                     :disabled="enCours === a.id"
                                     :data-testid="`pos-livraison-moyen-${m.mode}-${a.id}`"
-                                    @click="livree(a, m.mode)"
+                                    @click="livree(a, [{ mode: m.mode, amount: Number(a.amount_due) }])"
                                 >{{ m.libelle }}</button>
+                                <button
+                                    type="button"
+                                    class="lv__cta lv__cta--moyen"
+                                    :disabled="enCours === a.id"
+                                    :data-testid="`pos-livraison-moyen-deux-${a.id}`"
+                                    @click="deux = a.id; especes = ''"
+                                >➗ Espèces + carte</button>
                                 <button type="button" class="lv__lien" @click="confirmation = null">Annuler</button>
                             </template>
                             <button
@@ -132,7 +180,7 @@
                                 class="lv__cta lv__cta--livree"
                                 :disabled="enCours === a.id"
                                 :data-testid="`pos-livraison-livree-${a.id}`"
-                                @click="Number(a.amount_due) > 0 ? (confirmation = a.id) : livree(a, null)"
+                                @click="Number(a.amount_due) > 0 ? (deux = null, confirmation = a.id) : livree(a, null)"
                             >{{ enCours === a.id ? '…' : '✅ Livrée' }}</button>
                         </template>
                     </div>
@@ -174,6 +222,10 @@ export default {
             choixLivreur: {},
             enCours: null,
             confirmation: null,
+            // Règlement espèces + carte : l'arrêt en cours de saisie et la part en espèces (la carte reçoit le reste).
+            deux: null,
+            especes: '',
+            suiviOuvert: false,
             erreurs: {},
             dernierChargement: null,
             maintenant: Date.now(),
@@ -190,9 +242,12 @@ export default {
         etapesAffichees() {
             return [
                 { id: 'aPartir', icone: '🛎️', libelle: 'Prêtes à partir', arrets: this.etapes.aPartir },
-                { id: 'enRoute', icone: '🛵', libelle: 'En route', arrets: this.etapes.enRoute },
                 { id: 'cuisine', icone: '🍳', libelle: 'En cuisine', arrets: this.etapes.cuisine },
+                { id: 'enRoute', icone: '🛵', libelle: 'En route', arrets: this.etapes.enRoute },
             ].filter((e) => e.arrets.length > 0);
+        },
+        duEnRoute() {
+            return this.etapes.enRoute.reduce((somme, a) => somme + Math.round(Number(a.amount_due || 0) * 100), 0) / 100;
         },
         enRetard() {
             return [...this.etapes.aPartir, ...this.etapes.enRoute].filter((a) => this.attendDepuisLongtemps(a)).length;
@@ -242,6 +297,23 @@ export default {
             }
         },
         encaissement(a) { return libelleEncaissement(a); },
+        prix(n) { return `${Number(n).toFixed(2).replace('.', ',')} €`; },
+        duCents(a) { return Math.round(Number(a.amount_due || 0) * 100); },
+        /** Part en espèces saisie, en centimes ; null tant qu'elle ne laisse pas un vrai montant AUX DEUX moyens. */
+        especesCents(a) {
+            const saisie = String(this.especes).trim();
+            if (!/^\d+([.,]\d{1,2})?$/.test(saisie)) return null;
+            const cents = Math.round(Number(saisie.replace(',', '.')) * 100);
+            return cents > 0 && cents < this.duCents(a) ? cents : null;
+        },
+        livreeEnDeux(a) {
+            const cents = this.especesCents(a);
+            if (cents === null) return Promise.resolve();
+            return this.livree(a, [
+                { mode: 'cash', amount: cents / 100 },
+                { mode: 'card', amount: (this.duCents(a) - cents) / 100 },
+            ]);
+        },
         attendDepuisLongtemps(a) {
             const depuis = Date.parse(String(a.left_at || a.wave_at || '').replace(' ', 'T'));
             return Number.isFinite(depuis) && this.maintenant - depuis > RETARD_MS;
@@ -293,13 +365,13 @@ export default {
                 this.enCours = null;
             }
         },
-        async livree(a, mode) {
+        async livree(a, payments) {
             this.enCours = a.id;
             this.effacerErreur(a);
             try {
                 const payload = { stop_id: a.id };
-                // Le moyen choisi solde EXACTEMENT le dû (le serveur le recompte sous verrou) ; aucun choix = mode du client.
-                if (mode) payload.payments = [{ mode, amount: Number(a.amount_due) }];
+                // Les moyens choisis soldent EXACTEMENT le dû (le serveur le recompte sous verrou) ; aucun choix = mode du client.
+                if (payments) payload.payments = payments;
                 const res = await axios.post('admin/pos-delivery/stops/deliver', payload, { headers: buildIdempotencyHeaders(payload) });
                 const encaisse = Number(res?.data?.collected || 0);
                 try {
@@ -308,6 +380,7 @@ export default {
                         : 'Livrée');
                 } catch (_) { /* */ }
                 this.confirmation = null;
+                this.deux = null;
                 this.$emit('changed');
                 await this.charger();
             } catch (e) {
@@ -386,6 +459,13 @@ export default {
 .lv__question { font-size: 12px; font-weight: 800; color: #1A1A1A; }
 .lv__lien { background: none; border: 0; text-decoration: underline; font-size: 12px; color: #4B5563; cursor: pointer; font-family: inherit; }
 .lv__choix { display: inline-flex; }
+.lv__sans-livreur { margin: 4px 0; padding: 8px 10px; border-radius: 8px; background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; font-size: 13px; font-weight: 700; }
+.lv__sans-livreur a { color: #991B1B; text-decoration: underline; font-weight: 800; }
+.lv__repli { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 0 8px; border: 1px solid #D1D5DB; border-radius: 8px; background: #fff; font: inherit; color: #374151; cursor: pointer; text-align: left; }
+.lv__repli-du { color: #B91C1C; }
+.lv__repli-action { margin-left: auto; text-decoration: underline; }
+.lv__deux { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; margin: 0; }
+.lv__montant { width: 80px; height: 40px; border: 2px solid #D1D5DB; border-radius: 8px; padding: 0 8px; font-size: 14px; font-weight: 700; text-align: right; }
 .lv__select { height: 40px; border: 1px solid #D1D5DB; border-radius: 8px; padding: 0 8px; font-size: 13px; font-weight: 700; background: #fff; }
 .lv__erreur { flex-basis: 100%; margin: 2px 0 0; font-size: 12px; font-weight: 700; color: #B91C1C; }
 .lv__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

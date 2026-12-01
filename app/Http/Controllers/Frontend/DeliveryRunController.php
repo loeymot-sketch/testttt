@@ -45,7 +45,12 @@ class DeliveryRunController extends Controller
             ->get();
 
         $waves = $stops->groupBy(fn (DeliveryStop $s) => $s->wave_at->toDateTimeString())->map(function ($group, $waveAt) {
+            $itinerary = $this->waves->itinerary($group);
+
             return [
+                // [ITINÉRAIRE TOURNÉE 2026-12-01] Un seul lien pour toute la tournée restante, dans l'ordre de passage.
+                'itinerary_url'   => $itinerary['url'],
+                'itinerary_stops' => $itinerary['stops'],
                 'wave_at' => $waveAt,
                 'time'    => Carbon::parse($waveAt)->format('H:i'),
                 // [VG-2026-10-21 M4-005] Le jour : « Départ 00:30 » se lisait comme ce soir pour une tournée 24 h plus tard.

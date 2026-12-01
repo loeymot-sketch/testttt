@@ -402,3 +402,10 @@ la réconciliation (`reconcileSession`) reste faite par l'administration. Fiche 
 Le mouvement de caisse livreur est écrit « au mieux » après le COMMIT (comme avant) : s'il échoue, `ledger_gap` le montre. Une clôture simultanée à une remise peut laisser un
 encaissement sans mouvement (service fermé entre les deux) : même signal. L'écran d'administration (Vue) n'a pas été vérifié dans un navigateur (assets non compilés dans cet arbre) :
 test de composant Vitest seulement. Tests : `DeliveryDoorSplitTest`, `DeliveryRunCashTest`, `tests/js/deliveryBoyCashSessionRecap.spec.js`, banc `tests/Playwright/livreur-caisse-split/run.js`.
+
+## 10. Itinéraire de tournée et caisse (2026-12-01)
+
+- Ordre de passage : l'ordre qui rend la boucle restaurant → arrêts → restaurant la plus courte (exact jusqu'à 8 arrêts), à
+  longueur égale celui qui fait le moins attendre (`DeliveryWaveService::bestOrder`). Remplace le « plus proche voisin ».
+- `itinerary_url` / `itinerary_stops` : lien Google Maps des arrêts restants du livreur (écran `/livreur` et page QR).
+- Caisse : « En route » repliée par défaut ; « Espèces + carte » à la remise ; alerte s'il n'existe aucun compte livreur.
