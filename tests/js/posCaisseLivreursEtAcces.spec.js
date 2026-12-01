@@ -93,7 +93,8 @@ describe('Accès livreur par QR', () => {
         await t(w, 'pos-acces-generer').trigger('click');
         await flushPromises();
         expect(axios.post).toHaveBeenCalledWith('admin/pos-delivery/couriers/9/access');
-        expect(t(w, 'pos-acces-qr').html()).toContain('<svg');
+        expect(t(w, 'pos-acces-qr').attributes('src')).toMatch(/^data:image\/svg\+xml;utf8,%3Csvg/);
+        expect(w.html()).not.toContain('v-html');
     });
 
     it('sans livreur, dit comment en créer un', () => {

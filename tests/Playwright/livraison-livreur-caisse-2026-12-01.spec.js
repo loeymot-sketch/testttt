@@ -105,7 +105,9 @@ test('livraison réelle : QR d\'accès → boissons → remise → paie, argent 
   expect(accesRes.status()).toBe(200);
   const accesUrl = (await accesRes.json()).data.url;
   expect(accesUrl).toMatch(/\/livreur#acces=[a-f0-9]{48}$/);
-  await expect(caisse.getByTestId('pos-acces-qr').locator('svg')).toBeVisible();
+  const qr = caisse.getByTestId('pos-acces-qr');
+  await expect(qr).toBeVisible();
+  expect(await qr.evaluate((img) => img.complete && img.naturalWidth > 0), 'le QR est une vraie image chargée').toBe(true);
   await shot(caisse, '1-caisse-acces-livreur-qr.png');
   await caisse.getByTestId('pos-acces-fermer').click();
 
