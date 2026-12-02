@@ -90,7 +90,7 @@ class SendFcmOnOrderCreated
                 null,
                 "customer_order_{$orderId}",
                 // [NUMÉRO CLIENT 2026-12-02] Message au CLIENT : son ticket s'il commande en ligne.
-                'Commande #'.(\App\Services\Orders\CustomerTicketCode::forOrder(\App\Models\Order::withoutGlobalScopes()->find($orderId)) ?? $queueNumber).' confirmée',
+                'Commande #'.(\App\Services\Orders\CustomerTicketCode::forOrder($order) ?? $queueNumber).' confirmée',
                 "Votre commande a été envoyée en cuisine.",
                 [
                     'order_id'     => $orderId,
