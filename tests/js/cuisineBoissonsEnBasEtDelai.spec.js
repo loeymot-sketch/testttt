@@ -59,6 +59,17 @@ describe('Écran cuisine — boissons et desserts en bas', () => {
         expect(seuls.map((s) => s.item.id)).toEqual([3]);
     });
 
+    it('la boisson d’un menu commandé sur le SITE (« Boisson menu: X ») descend aussi, la note reste', () => {
+        const { produits, totaux } = organiserCuisine([{
+            id: 7, item_name: 'Sandwich Cayenne', quantity: 2, instruction: 'Boisson menu: Fanta Orange 33cl\n[Note : Sans oignon]',
+            composition_snapshot: { lines: [], extras: [], addons: [{ role: 'menu_full', quantity: 1, addon_name: 'Menu (Frites + Boisson)' }] },
+        }]);
+        expect(totaux).toEqual(['2× Fanta Orange 33cl']);
+        const lignes = JSON.stringify(produits[0].lines);
+        expect(lignes).not.toContain('Fanta');
+        expect(lignes).toContain('Sans oignon');
+    });
+
     const carte = (extra = {}) => mount(KdsOrderCard, {
         props: { order: { id: 9, queue_number: 'A0063', status: 4, source_surface: 'phone', payment_status: paymentStatusEnum.PENDING_COUNTER, order_items: items, ...extra }, now: Date.now() },
         global: { mocks: { $t: (k) => k, $store: { getters: {} } } },

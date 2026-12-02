@@ -87,6 +87,24 @@ class KitchenTicketLisibilite20261202Test extends TestCase
         $this->assertStringContainsString('Sans oignon', $haut, 'la vraie note du client reste sous son produit');
     }
 
+    /** [test-e2e] Forme exacte envoyée par le SITE et l'application : « Boisson menu: X » + note entre crochets. */
+    public function test_la_boisson_d_un_menu_commande_sur_le_site_descend_aussi(): void
+    {
+        $o = $this->commande([[
+            'name' => 'Cayenne', 'quantity' => 2, 'instruction' => "Boisson menu: Fanta Orange 33cl\n[Note : Sans oignon]",
+            'snapshot' => ['lines' => [], 'extras' => [], 'addons' => [['role' => 'menu_full', 'addon_id' => 25, 'quantity' => 1, 'addon_name' => 'Menu (Frites + Boisson)']]],
+        ]], ['source_surface' => 'web']);
+        $t = $this->texte($o);
+        $bas = strpos($t, 'BOISSONS / DESSERTS');
+        $this->assertNotFalse($bas, $t);
+        $this->assertStringNotContainsString('Fanta', substr($t, 0, $bas));
+        $this->assertStringContainsString('2 Fanta Orange 33cl', substr($t, $bas));
+        $this->assertStringContainsString('Sans oignon', substr($t, 0, $bas), 'la note du client reste sous son produit');
+
+        $livreur = (new \App\Services\Delivery\DeliveryDrinks())->forOrder($o);
+        $this->assertSame([['qty' => 2, 'name' => 'Fanta Orange 33cl']], array_values($livreur), 'le livreur voit aussi la boisson');
+    }
+
     public function test_un_trait_separe_les_produits_et_le_produit_est_ecrit_en_hauteur_triple(): void
     {
         $o = $this->commande([['name' => 'Cayenne'], ['name' => 'Tacos L']]);

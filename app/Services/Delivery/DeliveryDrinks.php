@@ -79,7 +79,7 @@ final class DeliveryDrinks
             }
         }
         foreach (preg_split('/\R/u', $instruction) ?: [] as $ln) {      // « BOISSON: Hawaï 33cl »
-            if (preg_match('/^\s*(?:↳\s*)?boissons?\s*:\s*(.+?)\s*\.?\s*$/iu', $ln, $m)) {
+            if (preg_match('/^\s*(?:↳\s*)?boissons?(?:\s+menu)?\s*:\s*(.+?)\s*\.?\s*$/iu', $ln, $m)) { // « BOISSON: X » (caisse), « Boisson menu: X » (site)
                 $add($m[1]);
             }
         }

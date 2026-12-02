@@ -597,6 +597,7 @@ final class OrderReceiptEscPosRenderer
             // pas « TIR ») : en bas, c'est le nom qui évite l'oubli.
             if ($seul) {
                 $bloc['head'] = $qtyPrefix.trim($name);
+                $bloc['dansLeBas'] = true; // sous « BOISSONS / DESSERTS » : une liste serrée, sans trait entre chaque canette
                 $blocsEnBas[] = $bloc;
 
                 continue;
@@ -620,7 +621,7 @@ final class OrderReceiptEscPosRenderer
             // paragraphe. » Un trait entre deux blocs ; un trait double avant « BOISSONS / DESSERTS ».
             if (! empty($blk['separateur'])) {
                 $b .= EscPosCommandBuilder::separator('=', $w);
-            } elseif ($rang > 0) {
+            } elseif ($rang > 0 && empty($blk['dansLeBas'])) {
                 $b .= EscPosCommandBuilder::separator('-', $w);
             }
             // [T2-CUISINE 2026-07-05] Ligne produit en DOUBLE TAILLE (2×2) → grosse & lisible de
@@ -732,7 +733,10 @@ final class OrderReceiptEscPosRenderer
                 }
                 $b .= EscPosCommandBuilder::bold(false).EscPosCommandBuilder::doubleSize(false).EscPosCommandBuilder::doubleHeight(true);
             }
-            $b .= EscPosCommandBuilder::textLine('');
+            // Pas de ligne vide entre deux articles de la liste du bas.
+            if (empty($blk['dansLeBas']) && empty($blk['separateur'])) {
+                $b .= EscPosCommandBuilder::textLine('');
+            }
         }
         // [TICKET-FEED 2026-06-30] Queue plus longue à hauteur NORMALE avant la coupe
         // (le ticket tombait : feed(3) ≈ 10 mm ne dégageait pas la barre de coupe

@@ -1228,7 +1228,7 @@ export function cuissonForOrder(orderItems) {
 
 // ── [BOISSONS EN BAS 2026-12-02 · propriétaire] « Comme sur Uber : boissons et desserts tout en bas, aussi pour le site et le
 // téléphone. » Jumeau STRICT du PHP : KitchenTicketSymbolicFormatter::boissonsEtDessertsDeLaLigne() + le ticket cuisine.
-export const LIGNE_BOISSON_RE = /^\s*(?:↳\s*)?(?:boissons?|desserts?)\s*:\s*(.+?)\s*\.?\s*$/iu;
+export const LIGNE_BOISSON_RE = /^\s*(?:↳\s*)?(?:boissons?(?:\s+menu)?|desserts?(?:\s+menu)?)\s*:\s*(.+?)\s*\.?\s*$/iu;
 const DESSERT_RE = /dessert|cr[eê]pe|g[aâ]teau|\bglaces?\b|tiramisu|\btartes?\b|daim|cookie|brownie|muffin|donut|beignet|fondant|mousse au chocolat|panna cotta|sundae|milk ?shake/u;
 
 export function estDessertSeul(nom) {

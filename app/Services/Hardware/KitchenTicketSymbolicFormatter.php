@@ -1133,8 +1133,12 @@ final class KitchenTicketSymbolicFormatter
         return $out;
     }
 
-    /** Une note réduite à « BOISSON: X » (ou « ↳ Boisson : X ») : elle descend en bas du ticket. */
-    public const LIGNE_BOISSON_RE = '/^\s*(?:↳\s*)?(?:boissons?|desserts?)\s*:\s*(.+?)\s*\.?\s*$/iu';
+    /**
+     * Une note réduite à « BOISSON: X » (caisse), « Boisson menu: X » (SITE et application) ou « ↳ Boisson : X » : c'est une
+     * boisson à servir, elle descend en bas du ticket. [test-e2e 2026-12-02] La forme du site manquait : la boisson d'un menu
+     * commandé en ligne restait sous le produit, et n'apparaissait pas dans la liste du livreur.
+     */
+    public const LIGNE_BOISSON_RE = '/^\s*(?:↳\s*)?(?:boissons?(?:\s+menu)?|desserts?(?:\s+menu)?)\s*:\s*(.+?)\s*\.?\s*$/iu';
 
     /**
      * [W3-FIX-C 2026-07-06] Lignes boisson d'un item ("1 Coca-Cola 33cl") depuis ses

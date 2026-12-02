@@ -59,13 +59,6 @@
           <span class="kds-card__source-chip" :style="sourceChipStyle">
             <span class="kds-card__source-label">{{ sourceLabel }}</span>
           </span>
-          <!-- [PAYÉ / NON PAYÉ 2026-12-02 · propriétaire] Dit sur chaque fiche (Uber est réglé chez Uber). -->
-          <span
-            v-if="reglement"
-            class="kds-card__reglement"
-            :class="`kds-card__reglement--${reglement.cle}`"
-            :data-testid="`kds-card-reglement-${order.id}`"
-          >{{ reglement.texte }}</span>
         </div>
 
         <span
@@ -93,8 +86,17 @@
         <span class="kds-card__cuisson-value keep-latin">{{ cuissonTexte }}</span>
       </div>
 
-      <!-- [NUMÉRO CLIENT 2026-12-02] Le client en ligne annonce son numéro de ticket (le nôtre, N°…, ne lui est pas montré). -->
-      <div v-if="order.ticket_code" class="kds-card__ticket-client keep-latin" :data-testid="`kds-card-ticket-${order.id}`">Ticket client {{ order.ticket_code }}</div>
+      <!-- [PAYÉ / NON PAYÉ + NUMÉRO CLIENT 2026-12-02 · propriétaire] Sur LEUR ligne : dans la ligne du haut, la mention écrasait
+           « En ligne » (cassé en deux) et coupait la pastille « Allergie » (constaté à l'écran). Uber est réglé chez Uber. -->
+      <div v-if="reglement || order.ticket_code" class="kds-card__infos">
+        <span
+          v-if="reglement"
+          class="kds-card__reglement"
+          :class="`kds-card__reglement--${reglement.cle}`"
+          :data-testid="`kds-card-reglement-${order.id}`"
+        >{{ reglement.texte }}</span>
+        <span v-if="order.ticket_code" class="kds-card__ticket-client keep-latin" :data-testid="`kds-card-ticket-${order.id}`">Ticket client {{ order.ticket_code }}</span>
+      </div>
 
       <!-- main row: queue number + elapsed -->
       <div class="kds-card__main">
@@ -1045,7 +1047,9 @@ export default {
 .kds-card__reglement { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; font-size: 13px; font-weight: 900; white-space: nowrap; }
 .kds-card__reglement--paye { background: #DCFCE7; color: #14532D; }
 .kds-card__reglement--impaye { background: #B91C1C; color: #FFFFFF; }
-.kds-card__ticket-client { font-size: 13px; font-weight: 700; color: #374151; text-align: center; }
+.kds-card__infos { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; }
+.kds-card__ticket-client { font-size: 14px; font-weight: 700; color: #374151; white-space: nowrap; }
+.kds-card__enbas :deep(.kds-line__menu-child) { font-size: 22px; font-weight: 800; color: #111827; }
 .kds-card__item-block:first-child {
     border-top: none;
 }
