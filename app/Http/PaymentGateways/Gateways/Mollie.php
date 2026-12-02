@@ -212,7 +212,10 @@ class Mollie extends PaymentAbstract
                     // Format Mollie obligatoire : chaîne à 2 décimales exactes.
                     'value'    => number_format((float) $order->total, 2, '.', ''),
                 ],
-                'description' => 'Le Cayenne — Commande ' . ($order->order_serial_no ?: ('#' . $order->id)),
+                // [NUMÉRO CLIENT 2026-12-02 · propriétaire] La page de paiement et le relevé bancaire sont lus par le CLIENT : son
+                // numéro de ticket pour une commande en ligne, jamais notre série (qui se suit). Le rapprochement ne dépend pas de ce
+                // libellé : il passe par `metadata.order_id`, inchangé.
+                'description' => 'Le Cayenne — Commande ' . (\App\Services\Orders\CustomerTicketCode::forOrder($order) ?? ($order->order_serial_no ?: ('#' . $order->id))),
                 'redirectUrl' => $redirectUrl,
                 'webhookUrl'  => route('webhooks.mollie'),
                 'locale'      => 'fr_FR',

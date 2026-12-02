@@ -94,6 +94,26 @@ class MollieStructureTest extends TestCase
         });
     }
 
+    /** [NUMÉRO CLIENT 2026-12-02] Le client lit son ticket sur la page de paiement, jamais notre série ; le rapprochement reste sur l'identifiant. */
+    public function test_le_libelle_du_paiement_porte_le_ticket_client_et_pas_la_serie(): void
+    {
+        $this->configureMollie();
+        [$customer, $order] = $this->webCardOrder(['total' => 11.80, 'source_surface' => 'web', 'order_serial_no' => '0212269999']);
+        Http::fake(['https://api.mollie.com/v2/payments' => Http::response($this->molliePaymentPayload('tr_ticket', $order->id, 'open', '11.80'), 201)]);
+
+        $this->actingAs($customer, 'sanctum')->postJson("/api/frontend/order/{$order->id}/mollie-checkout")->assertOk();
+
+        $ticket = \App\Services\Orders\CustomerTicketCode::forOrder($order->fresh());
+        $this->assertNotNull($ticket);
+        Http::assertSent(function (ClientRequest $request) use ($order, $ticket): bool {
+            $body = $request->data();
+
+            return ($body['description'] ?? null) === 'Le Cayenne — Commande '.$ticket
+                && ! str_contains((string) ($body['description'] ?? ''), '0212269999')
+                && ($body['metadata']['order_id'] ?? null) === (string) $order->id;
+        });
+    }
+
     /**
      * [OWNER 2026-08-01 · PAIEMENT DANS LA PAGE] La carte est saisie SUR NOTRE PAGE (champs
      * Mollie Components) → le front envoie un `card_token` à usage unique. Le paiement est
