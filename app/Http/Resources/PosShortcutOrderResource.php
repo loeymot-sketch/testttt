@@ -35,6 +35,8 @@ class PosShortcutOrderResource extends JsonResource
             'order_serial_no' => $this->order_serial_no,
             'token'           => $this->token,
             'queue_number'    => $this->queue_number,
+            // [NUMÉRO CLIENT 2026-12-02] Numéro de ticket tiré au hasard que voit le client en ligne (null pour borne / comptoir).
+            'ticket_code'    => \App\Services\Orders\CustomerTicketCode::forOrder($this->resource),
             'order_type'      => $this->order_type,
             'status'          => $this->status,
             // [test-e2e fix A-001 round-1 2026-05-21] Numeric `total` so

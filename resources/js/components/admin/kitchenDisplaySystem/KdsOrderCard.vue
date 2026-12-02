@@ -59,6 +59,13 @@
           <span class="kds-card__source-chip" :style="sourceChipStyle">
             <span class="kds-card__source-label">{{ sourceLabel }}</span>
           </span>
+          <!-- [PAYÉ / NON PAYÉ 2026-12-02 · propriétaire] Dit sur chaque fiche (Uber est réglé chez Uber). -->
+          <span
+            v-if="reglement"
+            class="kds-card__reglement"
+            :class="`kds-card__reglement--${reglement.cle}`"
+            :data-testid="`kds-card-reglement-${order.id}`"
+          >{{ reglement.texte }}</span>
         </div>
 
         <span
@@ -85,6 +92,9 @@
         <span class="kds-card__cuisson-label">CUISSON</span>
         <span class="kds-card__cuisson-value keep-latin">{{ cuissonTexte }}</span>
       </div>
+
+      <!-- [NUMÉRO CLIENT 2026-12-02] Le client en ligne annonce son numéro de ticket (le nôtre, N°…, ne lui est pas montré). -->
+      <div v-if="order.ticket_code" class="kds-card__ticket-client keep-latin" :data-testid="`kds-card-ticket-${order.id}`">Ticket client {{ order.ticket_code }}</div>
 
       <!-- main row: queue number + elapsed -->
       <div class="kds-card__main">
@@ -153,7 +163,7 @@
           <span class="kds-card__delivery-text">{{ customerPhone }}</span>
         </a>
       </div>
-      <template v-for="(item, idx) in displayItems" :key="item.id || idx">
+      <template v-for="({ item, lines }, idx) in cuisine.produits" :key="item.id || idx">
         <div class="kds-card__item-block">
           <!-- [F-03 AUDIT CUISINIER 2026-08-01 · P1] Produit passé « 86 » PENDANT la
                préparation : le badge existait sur l'écran legacy mais avait disparu du
@@ -163,12 +173,23 @@
             {{ $t('pos.stock_rupture_alert', { name: item.item_name || item.name || '' }) }}
           </div>
           <KdsOrderLine
-            v-for="(line, li) in renderItemLines(item)"
+            v-for="(line, li) in lines"
             :key="li"
             :line="line"
           />
         </div>
       </template>
+      <!-- [BOISSONS EN BAS 2026-12-02 · propriétaire] Comme sur le ticket : boissons et desserts tout en bas, pour ne rien oublier. -->
+      <div v-if="cuisine.totaux.length || cuisine.seuls.length" class="kds-card__item-block kds-card__enbas" :data-testid="`kds-card-enbas-${order.id}`">
+        <div class="kds-card__enbas-titre">BOISSONS / DESSERTS</div>
+        <KdsOrderLine v-for="(t, ti) in cuisine.totaux" :key="`t${ti}`" :line="{ type: 'menu_child', label: t }" />
+        <template v-for="({ item, lines }, si) in cuisine.seuls" :key="`s${item.id || si}`">
+          <div v-if="isItemOos(item)" class="kds-card__oos-badge" role="alert">
+            {{ $t('pos.stock_rupture_alert', { name: item.item_name || item.name || '' }) }}
+          </div>
+          <KdsOrderLine v-for="(line, li) in lines" :key="li" :line="line" />
+        </template>
+      </div>
       <div class="kds-card__body-fade"></div>
       <!-- [CARTES COUPÉES 2026-11-22 · owner « corrige les cartes coupées »] Une longue commande
            dépasse la hauteur de la carte : le reste défile DANS la carte, et le seul signal était
@@ -255,7 +276,8 @@
 <script>
 import KdsOrderLine from './KdsOrderLine.vue';
 import { orderHasAnyAllergen } from '../../../helpers/kdsCustomization.js';
-import { renderItemSymbolic, cuissonForOrder } from '../../../helpers/kdsSymbolic.js';
+import { cuissonForOrder, organiserCuisine } from '../../../helpers/kdsSymbolic.js';
+import paymentStatusEnum from '../../../enums/modules/paymentStatusEnum';
 // [T-KDS-MENU-DOUBLON 2026-08-19 · GOAL owner] Repli des lignes de formule
 // déjà décrites sous leur produit parent — voir helpers/kdsBundledAddons.js.
 import { collapseBundledAddonItems } from '../../../helpers/kdsBundledAddons.js';
@@ -365,6 +387,17 @@ export default {
          */
         displayItems() {
             return collapseBundledAddonItems((this.order && this.order.order_items) || []);
+        },
+        /** Produits d'abord, boissons et desserts en bas (jumeau du ticket imprimé). */
+        cuisine() {
+            return organiserCuisine(this.displayItems);
+        },
+        reglement() {
+            if (String(this.order?.source_surface || '').toLowerCase().startsWith('uber')) return null;
+            if (this.order?.payment_status === undefined || this.order?.payment_status === null) return null;
+            return Number(this.order.payment_status) === paymentStatusEnum.PAID
+                ? { cle: 'paye', texte: 'PAYÉ' }
+                : { cle: 'impaye', texte: 'NON PAYÉ' };
         },
         // [REMETTRE-EN-PRÉPARATION 2026-08-13] Le bouton « remettre en préparation » n'a de sens
         // que sur une commande déjà déclarée prête. On lit l'état dérivé du statut plutôt que le
@@ -609,11 +642,6 @@ export default {
             } catch (_) {
                 return false;
             }
-        },
-        renderItemLines(item) {
-            // [KITCHEN-SYMBOLS 2026-06-28] Owner: the kitchen reads symbolic codes
-            // (G | SANDWICH | P | STO | SAM), not full prose. See kdsSymbolic.js.
-            return renderItemSymbolic(item).lines;
         },
         onCta() {
             // [GOAL-2026-05-30 D1] No payment gate — the chef may bump an unpaid (PENDING_COUNTER)
@@ -1007,9 +1035,17 @@ export default {
     background: rgba(0, 0, 0, 0.04);
     border-radius: 4px;
 }
+/* [SÉPARATIONS 2026-12-02 · propriétaire] Chaque produit se détache : trait franc entre deux produits. */
 .kds-card__item-block {
-    border-top: 1px solid #F3F4F6;
+    border-top: 3px dashed #6B7280;
+    padding: 4px 0;
 }
+.kds-card__enbas { border-top: 4px solid #111827; background: #F3F4F6; border-radius: 0 0 8px 8px; }
+.kds-card__enbas-titre { font-size: 15px; font-weight: 900; letter-spacing: .04em; color: #111827; padding: 2px 10px 0; }
+.kds-card__reglement { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; font-size: 13px; font-weight: 900; white-space: nowrap; }
+.kds-card__reglement--paye { background: #DCFCE7; color: #14532D; }
+.kds-card__reglement--impaye { background: #B91C1C; color: #FFFFFF; }
+.kds-card__ticket-client { font-size: 13px; font-weight: 700; color: #374151; text-align: center; }
 .kds-card__item-block:first-child {
     border-top: none;
 }

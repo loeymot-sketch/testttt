@@ -219,14 +219,14 @@ export default {
 .kds-line__hash {
   /* [GOAL #7 2026-10-02] « # » gras en tête d'une ligne produit qui porte un supplément. */
   color: #000000;
-  font-size: 20px;
+  font-size: 26px; /* [PRODUIT +30 % 2026-12-02] 20px */
   font-weight: 900;
   line-height: 1.2;
 }
 .kds-line__symbolic-text {
   flex: 1;
   color: #111827;
-  font-size: 18px;
+  font-size: 24px; /* [PRODUIT +30 % 2026-12-02] 18px */
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 0.3px;
@@ -249,7 +249,7 @@ export default {
   border-radius: 6px;
   background: #111827;
   color: #FFFFFF;
-  font-size: 16px;
+  font-size: 21px; /* [PRODUIT +30 % 2026-12-02] 16px */
   font-weight: 800;
   letter-spacing: 1px;
 }
@@ -320,7 +320,7 @@ export default {
   align-items: baseline;
   gap: 6px;
   color: #1F2937;
-  font-size: 16px;
+  font-size: 21px; /* [PRODUIT +30 % 2026-12-02] 16px */
   font-weight: 500;
   padding-inline-start: 56px;
   margin-top: 4px;

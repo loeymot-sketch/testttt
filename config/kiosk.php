@@ -131,7 +131,8 @@ $stalePhoneCollectTtlMinutes = max(1, (int) env('KIOSK_STALE_PHONE_COLLECT_TTL_M
 // valeur — la branche $requireForm=true l'omettait (compteur qui repartait à A0001 au lieu
 // de A0032). Récurrence exacte de la classe RED-08 (cf. payment_route_all_to_counter L296).
 // N'affecte PAS le fiscal_sequence_no NF525 (séquence distincte, gap-free).
-$queueStartNumber = (int) env('KIOSK_QUEUE_START_NUMBER', 32);
+// [2026-12-02 · propriétaire] « Le numéro par défaut de chaque commande, c'est à partir de 63 » (32 auparavant).
+$queueStartNumber = (int) env('KIOSK_QUEUE_START_NUMBER', 63);
 
 // [P2-t heal 2026-07-18] Flag « wizard POS sur borne » (kioskUsePosWizard côté SPA).
 // Lu via config() dans master.blade.php (plus env() cru) pour survivre à

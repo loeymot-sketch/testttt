@@ -23,7 +23,7 @@
  * lockstep with this table so the printed ticket and the screen match exactly.
  */
 
-import { categorize, isDrinkName, kdsVariationGroupValue, sanitizeKdsInstruction } from './kdsCustomization.js';
+import { categorize, extractFormuleDrinkLines, isDrinkName, kdsVariationGroupValue, sanitizeKdsInstruction } from './kdsCustomization.js';
 import { kdsInstructionVisualClass } from './kdsLineSemantics.js';
 // `claimedFormuleBadge` vit dans kdsBundledAddons.js (module sans import) pour
 // rester atteignable AUSSI depuis kdsCustomization.js sans cycle d'import.
@@ -1224,4 +1224,81 @@ export function cuissonForOrder(orderItems) {
     }
 
     return { pieces: total, inconnus, texte: renderCuisson(total, inconnus) };
+}
+
+// ── [BOISSONS EN BAS 2026-12-02 · propriétaire] « Comme sur Uber : boissons et desserts tout en bas, aussi pour le site et le
+// téléphone. » Jumeau STRICT du PHP : KitchenTicketSymbolicFormatter::boissonsEtDessertsDeLaLigne() + le ticket cuisine.
+export const LIGNE_BOISSON_RE = /^\s*(?:↳\s*)?(?:boissons?|desserts?)\s*:\s*(.+?)\s*\.?\s*$/iu;
+const DESSERT_RE = /dessert|cr[eê]pe|g[aâ]teau|\bglaces?\b|tiramisu|\btartes?\b|daim|cookie|brownie|muffin|donut|beignet|fondant|mousse au chocolat|panna cotta|sundae|milk ?shake/u;
+
+export function estDessertSeul(nom) {
+    const n = String(nom || '').toLowerCase().trim();
+    return n !== '' && !/menu|formule/.test(n) && DESSERT_RE.test(n);
+}
+
+/** Boissons et desserts pris AVEC une ligne, par exemplaire : [{ nom, q }]. La même boisson lue deux fois compte une fois. */
+export function boissonsEtDessertsDeLaLigne(orderItem) {
+    const trouve = new Map();
+    const ajouter = (brut, q) => {
+        const nom = String(brut || '').replace(/^[\s.]+|[\s.]+$/g, '');
+        if (!nom || isMenuItem(nom)) return;
+        const cle = nom.toLowerCase().replace(/\s+/g, ' ');
+        const deja = trouve.get(cle);
+        trouve.set(cle, { nom: deja ? deja.nom : nom, q: Math.max(deja ? deja.q : 0, q) });
+    };
+    for (const l of drinkAddonLabels(orderItem)) {
+        const m = /^(\d+)×\s*(.+)$/u.exec(l);
+        if (m) ajouter(m[2], parseInt(m[1], 10));
+    }
+    for (const a of readAddons(orderItem)) {
+        if (String(a?.role || '').toLowerCase() === 'dessert') ajouter(addonName(a), parseInt(a?.quantity, 10) || 1);
+    }
+    const instruction = String(orderItem?.instruction || '');
+    for (const ln of instruction.split(/\r?\n/)) {
+        const m = LIGNE_BOISSON_RE.exec(ln);
+        if (m) ajouter(m[1], 1);
+    }
+    for (const l of extractFormuleDrinkLines(instruction)) ajouter(l.replace(/^BOISSON:\s*/u, ''), 1);
+
+    return [...trouve.values()];
+}
+
+/**
+ * Range une commande pour la cuisine : les produits (sans leurs boissons), puis en bas les boissons et desserts cumulés,
+ * puis les boissons / desserts commandés seuls, écrits en entier.
+ * @returns {{ produits: Array<{item, lines}>, totaux: string[], seuls: Array<{item, lines}> }}
+ */
+export function organiserCuisine(items) {
+    const produits = [];
+    const seuls = [];
+    const totaux = new Map();
+    for (const item of items || []) {
+        const rendu = renderItemSymbolic(item);
+        const nom = String(item?.item_name || item?.name || '');
+        const libre = item?.line_type === 'manual_supplement';
+        if (!libre && !isMenuItem(nom) && (isDrinkName(nom) || estDessertSeul(nom))) {
+            const lines = rendu.lines.map((l) => (l.type === 'symbolic-main' ? { ...l, label: nom.trim() } : l));
+            seuls.push({ item, lines });
+            continue;
+        }
+        const qte = Math.max(1, parseInt(item?.quantity, 10) || 1);
+        for (const { nom: boisson, q } of boissonsEtDessertsDeLaLigne(item)) {
+            const cle = boisson.toLowerCase();
+            const deja = totaux.get(cle);
+            totaux.set(cle, { nom: deja ? deja.nom : boisson, q: (deja ? deja.q : 0) + q * qte });
+        }
+        const lines = [];
+        for (const l of rendu.lines) {
+            if (l.type === 'menu_child') continue;
+            if (l.type === 'instruction') {
+                const reste = String(l.label || '').split('\n').filter((x) => !LIGNE_BOISSON_RE.test(x)).join('\n').trim();
+                if (reste) lines.push({ ...l, label: reste, visualClass: kdsInstructionVisualClass(reste) });
+                continue;
+            }
+            lines.push(l);
+        }
+        produits.push({ item, lines });
+    }
+
+    return { produits, totaux: [...totaux.values()].map((t) => `${t.q}× ${t.nom}`), seuls };
 }

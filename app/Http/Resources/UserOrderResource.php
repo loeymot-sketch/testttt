@@ -22,6 +22,8 @@ class UserOrderResource extends JsonResource
             // [E2E stores · vague B · O-B6 · 2026-10-01] Numéro APPELÉ au comptoir et sur l'écran
             // client (« N°A0051 ») : l'application l'affiche au suivi ouvert depuis « Mes commandes ».
             'queue_number'                   => $this->queue_number,
+            // [NUMÉRO CLIENT 2026-12-02] Numéro de ticket tiré au hasard que voit le client en ligne (null pour borne / comptoir).
+            'ticket_code'                   => \App\Services\Orders\CustomerTicketCode::forOrder($this->resource),
             'user_id'                        => $this->user_id,
             'branch_id'                      => $this->branch_id,
             'branch_name'                    => optional($this->branch)->name,

@@ -80,6 +80,8 @@ class KDSOrderDetailsResource extends JsonResource
             'payment_status'                      => $this->payment_status,
             'payment_pending_counter'             => (int) $this->payment_status === PaymentStatus::PENDING_COUNTER,
             'queue_number'                        => $this->queue_number,
+            // [NUMÉRO CLIENT 2026-12-02] Numéro de ticket tiré au hasard que voit le client en ligne (null pour borne / comptoir).
+            'ticket_code'                        => \App\Services\Orders\CustomerTicketCode::forOrder($this->resource),
             'order_items'                         => OrderItemResource::collection($this->orderItems->loadMissing('orderItem')),
             'table_name'                          => $this->diningTable?->name,
             // [Sprint 2A DEL-3 2026-05-16] Expose delivery address + customer

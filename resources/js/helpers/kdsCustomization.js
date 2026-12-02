@@ -237,7 +237,7 @@ const KDS_EN_PLUS_SEGMENT_RE = /(Viandes?|Sauces?)\s+en\s+plus\s*:\s*[^\n.|]*/gi
  * @param {string} raw
  * @returns {string[]} lignes « BOISSON: X » (peut être vide)
  */
-function extractFormuleDrinkLines(raw) {
+export function extractFormuleDrinkLines(raw) {
     const out = [];
     for (const ln of String(raw).split('\n')) {
         if (!/formule\s*:/i.test(ln)) continue;

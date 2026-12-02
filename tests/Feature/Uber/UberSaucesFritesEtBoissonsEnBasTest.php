@@ -544,13 +544,14 @@ class UberSaucesFritesEtBoissonsEnBasTest extends TestCase
     }
 
     /** ⚠️ La mise en page de la caisse, de la borne et du site ne bouge pas. */
-    public function test_une_commande_qui_n_est_pas_uber_garde_sa_boisson_sous_le_produit(): void
+    /** [2026-12-02 · propriétaire] « Pour les commandes du site et par téléphone, mettre comme Uber » : la boisson descend aussi. */
+    public function test_une_commande_qui_n_est_pas_uber_met_aussi_sa_boisson_en_bas(): void
     {
         $mapped = app(UberPhotoOrderMapper::class)->map($this->lire([$this->menuCayenneAvecSauceFrites()]));
         $t = $this->ticketCuisine($mapped, 'pos');
 
-        $this->assertStringNotContainsString('BOISSONS / DESSERTS', $t);
-        $this->assertStringContainsString('Coca-Cola', $t);
+        $this->assertStringContainsString('BOISSONS / DESSERTS', $t);
+        $this->assertGreaterThan(strpos($t, 'BOISSONS / DESSERTS'), strpos($t, 'Coca-Cola'));
     }
 
     public function test_l_apercu_montre_les_boissons_en_bas_comme_le_ticket(): void

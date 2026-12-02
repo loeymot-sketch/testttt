@@ -101,7 +101,9 @@ class OrderStatusPushTest extends TestCase
         $this->assertSame('On s’en occupe : vous recevrez une alerte au départ du livreur.', OrderPushMessage::build($o, OrderStatus::ACCEPT)['body']);
         $e = OrderPushMessage::build($o, OrderStatus::OUT_FOR_DELIVERY);
         $this->assertSame('Votre commande est en route', $e['title']);
-        $this->assertSame('Le livreur est parti avec la commande n° 17. Gardez votre téléphone à portée de main.', $e['body']);
+        // [2026-12-02 · propriétaire] Le client en ligne lit son numéro de TICKET, jamais notre numéro de file (qui se suit).
+        $attendu = \App\Services\Orders\CustomerTicketCode::forOrder($o) ?? '17';
+        $this->assertSame("Le livreur est parti avec la commande n° {$attendu}. Gardez votre téléphone à portée de main.", $e['body']);
     }
 
     public function test_les_points_sont_dits_quand_ils_sont_credites_et_jamais_un_montant(): void

@@ -857,6 +857,8 @@
                 <!-- [ULTRA-AUDIT 2026-09-26 · P0-18/A2] N° seul est ambigu entre jours (compteur
                      quotidien) — lève l'ambiguïté dès qu'une commande n'est pas du jour. -->
                 <span v-if="shortcutDateBadge(o)" class="pos-shortcuts__date-badge" :data-testid="`pos-shortcut-date-${o.id}`">{{ shortcutDateBadge(o) }}</span>
+                <!-- [NUMÉRO CLIENT 2026-12-02] Ce que le client en ligne annonce (il ne voit pas notre N°). -->
+                <span v-if="o.ticket_code" class="pos-shortcuts__ticket keep-latin" :data-testid="`pos-shortcut-ticket-${o.id}`">🎫 {{ o.ticket_code }}</span>
                 <!-- [VG-2026-10-21 M4-002] Livraison web : heure de départ réelle de la tournée. -->
                 <span
                   v-if="departLivraison(o)"
@@ -868,19 +870,11 @@
                 <span class="pos-shortcuts__actions">
                   <!-- [GOAL REMARQUES 2026-10-03 · R-017] « je mets par exemple 17 minutes » : temps de
                        préparation annoncé au client, choisi ICI aussi (le Suivi le permettait déjà). -->
-                  <input
-                    type="number"
-                    class="pos-shortcuts__prep"
-                    :value="webPrepChoice[o.id] ?? 15"
-                    :data-testid="`pos-shortcut-web-prep-${o.id}`"
-                    title="Temps de préparation annoncé au client (minutes)"
-                    aria-label="Temps de préparation en minutes"
-                    min="5"
-                    max="120"
-                    step="1"
-                    inputmode="numeric"
-                    @input="webPrepChoice = { ...webPrepChoice, [o.id]: parseInt($event.target.value, 10) }"
-                  /><span class="pos-shortcuts__prep-unit" aria-hidden="true">min</span>
+                  <PosChoixDelai
+                    :model-value="webPrepChoice[o.id] ?? 15"
+                    :testid="`pos-shortcut-web-prep-${o.id}`"
+                    @update:model-value="webPrepChoice = { ...webPrepChoice, [o.id]: $event }"
+                  />
                   <button
                     type="button"
                     class="pos-shortcuts__cta pos-shortcuts__cta--web"
@@ -2757,6 +2751,7 @@ import alertService from "../../../services/alertService";
 import { openDrawer as kioskHardwareOpenDrawer } from "../../../services/kioskHardware";
 import PaymentComponent from "./PaymentComponent.vue";
 import PosDeliveryBoard from "./PosDeliveryBoard.vue";
+import PosChoixDelai from "./PosChoixDelai.vue";
 import PosLivraisonsPanel from "./PosLivraisonsPanel.vue";
 import { partagerAEncaisser } from "../../../support/filesCaisse";
 import { EMPLACEMENT_RUBAN, ecranAccepteRubanEntete, rubanDeborde } from "../../../support/rubanCaisse";
@@ -2867,6 +2862,7 @@ import { customerDisplay } from "../../../helpers/posCustomerDisplay";
 export default {
     name: "PosComponent",
     components: {
+        PosChoixDelai,
         PosDeliveryBoard,
         PosLivraisonsPanel,
         CreateCustomerAddressComponent,

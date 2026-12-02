@@ -370,7 +370,9 @@ class KitchenTicketDrinkVisibilityTest extends TestCase
         ]]);
         $txt = $this->decodedText($this->renderer()->renderKitchenTicket($order));
 
-        $this->assertStringContainsString('BOISSON: Hawaï 33cl', $txt, 'la boisson de formule borne doit sortir en cuisine');
+        // [2026-12-02 · propriétaire] La boisson sort désormais TOUT EN BAS, comme sur les tickets Uber.
+        $this->assertStringContainsString('BOISSONS / DESSERTS', $txt);
+        $this->assertGreaterThan(strpos($txt, 'BOISSONS / DESSERTS'), strpos($txt, '1 Hawaï 33cl'), 'la boisson de formule borne doit sortir en cuisine, en bas');
         $this->assertStringContainsString('MENU : ALG', $txt, 'sauce frites toujours convertie en symbole (fritesSauceSymbol intact)');
         $this->assertStringNotContainsString('Formule : Menu complet', $txt, 'la ligne borne verbeuse reste droppée');
     }

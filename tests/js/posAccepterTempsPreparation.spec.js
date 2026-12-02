@@ -48,7 +48,8 @@ function monter() {
         },
     };
     return shallowMount(Test, {
-        global: { stubs: { transition: false }, mocks: { $store: storeMock, $t: (k) => k, $route: { query: {}, params: {} }, $router: { push: vi.fn(), replace: vi.fn() } } },
+        // [2026-12-02] Le champ de minutes vit dans PosChoixDelai (grille de 5 en 5) : on le rend réellement.
+        global: { stubs: { transition: false, PosChoixDelai: false }, mocks: { $store: storeMock, $t: (k) => k, $route: { query: {}, params: {} }, $router: { push: vi.fn(), replace: vi.fn() } } },
     });
 }
 

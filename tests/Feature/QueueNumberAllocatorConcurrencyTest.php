@@ -178,7 +178,8 @@ class QueueNumberAllocatorConcurrencyTest extends TestCase
         foreach (array_slice($events, 0, $first) as $event) {
             $this->assertStringNotContainsString('insert into "orders"', (string) $event);
         }
-        $this->assertSame('A0032', Order::query()->findOrFail((int) $response->json('data.id'))->queue_number);
+        // [2026-12-02 · propriétaire] Réglage par défaut : le compteur du jour démarre à 63.
+        $this->assertSame('A0063', Order::query()->findOrFail((int) $response->json('data.id'))->queue_number);
     }
 
     private function allocate(object $service, int $branchId, string $businessDate, string $context): string

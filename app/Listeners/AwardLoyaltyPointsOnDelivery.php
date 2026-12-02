@@ -204,7 +204,8 @@ class AwardLoyaltyPointsOnDelivery
                     'points'         => $pointsToAward,
                     'balance_after'  => $balanceAfter,
                     'source_surface' => $surface,
-                    'description'    => 'Commande #' . ($order->order_serial_no ?? $order->id),
+                    // [NUMÉRO CLIENT 2026-12-02] Historique de points lu par le client : son numéro de ticket pour une commande en ligne.
+                    'description'    => 'Commande #' . (\App\Services\Orders\CustomerTicketCode::forOrder($order) ?? $order->order_serial_no ?? $order->id),
                     'created_at'     => now(),
                     'updated_at'     => now(),
                 ]);

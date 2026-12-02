@@ -40,6 +40,8 @@ class SimpleOrderResource extends JsonResource
             'id'                           => $this->id,
             'order_serial_no'              => $this->order_serial_no,
             'queue_number'                 => $this->queue_number,
+            // [NUMÉRO CLIENT 2026-12-02] Numéro de ticket tiré au hasard que voit le client en ligne (null pour borne / comptoir).
+            'ticket_code'                 => \App\Services\Orders\CustomerTicketCode::forOrder($this->resource),
             'order_datetime'               => AppLibrary::datetime($this->order_datetime),
             // [WT-D-R1-F4 2026-05-20] Raw numeric `total` for canonical FR EUR
             // rendering via the shared `formatPrice()` helper on admin surfaces

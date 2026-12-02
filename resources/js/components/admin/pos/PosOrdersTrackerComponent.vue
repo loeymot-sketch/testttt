@@ -312,6 +312,16 @@
                                     {{ elapsedShort(order.created_at) }}
                                 </span>
                             </header>
+                            <!-- [PAYÉ / NON PAYÉ 2026-12-02 · propriétaire] « Commande par téléphone : payé ou non payé, c'est mieux de le
+                                 préciser. » En toutes lettres sur chaque fiche ; le ticket annoncé par le client en ligne à côté. -->
+                            <p v-if="etatReglement(order) || order.ticket_code" class="pos-tracker-card-etat">
+                                <span
+                                    v-if="etatReglement(order)"
+                                    :class="['pos-tracker-card-etat__reglement', `pos-tracker-card-etat__reglement--${etatReglement(order).cle}`]"
+                                    :data-testid="`tracker-etat-reglement-${order.id}`"
+                                >{{ etatReglement(order).texte }}</span>
+                                <span v-if="order.ticket_code" class="pos-tracker-card-etat__ticket keep-latin" :data-testid="`tracker-ticket-${order.id}`">Ticket client {{ order.ticket_code }}</span>
+                            </p>
                             <!-- [RÈGLEMENT CLIENT 2026-11-15 · propriétaire] Moyen choisi par le client, en toutes
                                  lettres (carte bancaire / espèces à la livraison, titre-restaurant). Avant, la carte
                                  ne le disait pas et l'encaissement repartait toujours sur Espèces. -->
@@ -548,20 +558,11 @@
                                              presets (15/25/40) à un champ libre : "je mets par exemple 17
                                              minutes" — le caissier doit pouvoir annoncer N'IMPORTE QUEL
                                              temps précis, pas seulement 3 valeurs figées. -->
-                                        <input
-                                            type="number"
-                                            class="pos-tracker-prep-input"
-                                            :value="webPrepChoice[order.id] ?? 15"
-                                            :data-testid="`tracker-prep-${order.id}`"
-                                            title="Temps de préparation annoncé au client (minutes)"
-                                            aria-label="Temps de préparation en minutes"
-                                            min="5"
-                                            max="120"
-                                            step="1"
-                                            inputmode="numeric"
-                                            @input="webPrepChoice = { ...webPrepChoice, [order.id]: parseInt($event.target.value, 10) }"
-                                            @click.stop
-                                        /><span class="pos-tracker-prep-unit" aria-hidden="true">min</span>
+                                        <PosChoixDelai
+                                            :model-value="webPrepChoice[order.id] ?? 15"
+                                            :testid="`tracker-prep-${order.id}`"
+                                            @update:model-value="webPrepChoice = { ...webPrepChoice, [order.id]: $event }"
+                                        />
                                         <button
                                             type="button"
                                             class="pos-tracker-card-btn pos-tracker-card-btn--cash"
@@ -1095,6 +1096,7 @@ import ConnectionStatusBanner from '../../common/ConnectionStatusBanner.vue';
 import ReceiptComponent from './ReceiptComponent.vue';
 // [BOUTON SCELLÉ 2026-08-19] Contrepartie NF525 d'une commande enfermée dans un Z clos.
 import PosRefundModal from './PosRefundModal.vue';
+import PosChoixDelai from './PosChoixDelai.vue';
 // [GOAL-2026-05-29 DEAD-BUTTON-FIX] Shared counter-collect modal — the tracker
 // must be self-sufficient for encashment (its Encaisser CTA was previously a
 // dead button: it only dispatched an un-listened CustomEvent).
@@ -1185,7 +1187,8 @@ const SCHEDULED_LEAD_MIN = 20;
  */
 export default {
     name: 'PosOrdersTrackerComponent',
-    components: { ConnectionStatusBanner, ReceiptComponent, PosCounterCollectModal, PosQuestionImpressionTicket, PosSystemHealthPill, PosStockOutflowModal, PromoFlyerQuickModal, PosRefundModal },
+    components: {
+        PosChoixDelai, ConnectionStatusBanner, ReceiptComponent, PosCounterCollectModal, PosQuestionImpressionTicket, PosSystemHealthPill, PosStockOutflowModal, PromoFlyerQuickModal, PosRefundModal },
     mixins: [adminPriceMixin],
     data() {
         return {
@@ -1462,7 +1465,7 @@ export default {
                     // par une jusqu'à trouver celle de X » : la recherche lit aussi le NOM de la commande
                     // (`customer_name`, saisi à la borne / à la caisse / compte du site). Elle ne lisait que
                     // `o.user`, que le serveur n'envoie pas à cet écran → chercher « Karim » ne trouvait rien.
-                    const hay = String(o.queue_number || '') + ' ' + String(o.order_serial_no || '') + ' ' + String(o.user?.name || '') + ' ' + String(o.user?.first_name || '') + ' ' + String(o.customer_name || '') + ' ' + String(o.customer_phone || '');
+                    const hay = String(o.queue_number || '') + ' ' + String(o.ticket_code || '') + ' ' + String(o.order_serial_no || '') + ' ' + String(o.user?.name || '') + ' ' + String(o.user?.first_name || '') + ' ' + String(o.customer_name || '') + ' ' + String(o.customer_phone || '');
                     const meule = plier(hay);
                     if (!jetons.every((j) => meule.includes(j))) return false;
                 }
@@ -2397,6 +2400,14 @@ export default {
         },
         // [WEB-TRACKER-VISIBILITY 2026-07-20] Commande WEB fraîchement arrivée (PENDING, pas
         // encore acceptée). Distincte de isCashPending (qui = déjà acceptée, PENDING_COUNTER).
+        /** « PAYÉ » / « NON PAYÉ » en toutes lettres. Rien pour Uber (réglé chez Uber) ni pour un statut autre (remboursé…). */
+        etatReglement(o) {
+            if (String(o?.source_surface || '').toLowerCase().startsWith('uber')) return null;
+            const ps = parseInt(o?.payment_status, 10);
+            if (ps === paymentStatusEnum.PAID) return { cle: 'paye', texte: 'PAYÉ' };
+            if (ps === paymentStatusEnum.UNPAID || ps === paymentStatusEnum.PENDING_COUNTER) return { cle: 'impaye', texte: 'NON PAYÉ' };
+            return null;
+        },
         isWebPending(o) {
             if (!o) return false;
             // [AUDIT-B D3 2026-08-06 · P1] web ≡ delivery (FrontendOrder::creating force
@@ -3588,6 +3599,11 @@ export default {
     border-color: rgba(220, 38, 38, 0.35);
 }
 
+.pos-tracker-card-etat { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; }
+.pos-tracker-card-etat__reglement { padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 900; }
+.pos-tracker-card-etat__reglement--paye { background: #DCFCE7; color: #14532D; }
+.pos-tracker-card-etat__reglement--impaye { background: #B91C1C; color: #FFFFFF; }
+.pos-tracker-card-etat__ticket { font-size: 12px; font-weight: 700; color: #374151; }
 .pos-tracker-card-head {
     display: flex;
     align-items: center;

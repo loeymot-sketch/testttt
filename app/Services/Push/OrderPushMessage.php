@@ -106,7 +106,8 @@ final class OrderPushMessage
         if ($status === OrderStatus::OUT_FOR_DELIVERY && ! $livraison) {
             return null;
         }
-        $numero = trim((string) ($order->queue_number ?: $order->order_serial_no ?: $order->id));
+        // [NUMÉRO CLIENT 2026-12-02] Le client en ligne ne voit jamais notre numéro de file, qui se suit.
+        $numero = trim((string) (\App\Services\Orders\CustomerTicketCode::forOrder($order) ?: $order->queue_number ?: $order->order_serial_no ?: $order->id));
         $num = 'n°'.self::ESPACE.$numero;
         $points = null;
         $solde = null;

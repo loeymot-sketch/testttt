@@ -1086,6 +1086,57 @@ final class KitchenTicketSymbolicFormatter
     }
 
     /**
+     * [BOISSONS EN BAS 2026-12-02 · propriétaire] « Boissons en bas et desserts vraiment en bas : sur les commandes Uber ça
+     * fonctionne, pour les commandes du site et par téléphone il vaut mieux mettre pareil. » Boissons et desserts pris AVEC une
+     * ligne, par exemplaire : formule (addons), ligne « BOISSON: X » écrite par la caisse, parenthèse de formule de la borne.
+     * La même boisson lue par deux voies ne compte qu'une fois (le maximum fait foi).
+     *
+     * @param  array<string,mixed>  $snapshot
+     * @return array<string,int> nom => quantité par exemplaire
+     */
+    public function boissonsEtDessertsDeLaLigne(array $snapshot, ?string $instruction): array
+    {
+        $trouve = [];
+        $ajouter = function (string $nom, int $q) use (&$trouve): void {
+            $nom = trim($nom, " \t.");
+            if ($nom === '' || $this->isMenuItem($nom)) {
+                return;
+            }
+            $cle = self::normalizeDrinkKey($nom);
+            $trouve[$cle] = ['nom' => $trouve[$cle]['nom'] ?? $nom, 'q' => max($trouve[$cle]['q'] ?? 0, $q)];
+        };
+
+        foreach ($this->drinkLines($snapshot) as $ligne) {
+            if (preg_match('/^(\d+)\s+(.+)$/u', $ligne, $m)) {
+                $ajouter($m[2], (int) $m[1]);
+            }
+        }
+        foreach (($snapshot['addons'] ?? []) as $a) {
+            if (strtolower((string) ($a['role'] ?? '')) === 'dessert') {
+                $ajouter((string) ($a['addon_name'] ?? $a['name'] ?? ''), max(1, (int) ($a['quantity'] ?? 1)));
+            }
+        }
+        foreach (preg_split('/\R/u', (string) $instruction) ?: [] as $ln) {
+            if (preg_match(self::LIGNE_BOISSON_RE, $ln, $m)) {
+                $ajouter($m[1], 1);
+            }
+        }
+        foreach ($this->formuleDrinkNames((string) $instruction) as $nom) {
+            $ajouter($nom, 1);
+        }
+
+        $out = [];
+        foreach ($trouve as $t) {
+            $out[$t['nom']] = $t['q'];
+        }
+
+        return $out;
+    }
+
+    /** Une note réduite à « BOISSON: X » (ou « ↳ Boisson : X ») : elle descend en bas du ticket. */
+    public const LIGNE_BOISSON_RE = '/^\s*(?:↳\s*)?(?:boissons?|desserts?)\s*:\s*(.+?)\s*\.?\s*$/iu';
+
+    /**
      * [W3-FIX-C 2026-07-06] Lignes boisson d'un item ("1 Coca-Cola 33cl") depuis ses
      * addons (role 'drink' / 'menu_boisson' / *boisson*) — le cuisinier PRÉPARE les
      * boissons, elles doivent sortir sur le ticket ET l'écran. Jumeau du JS

@@ -27,6 +27,8 @@ class OrderDetailsResource extends JsonResource
             'id' => $this->id,
             'order_serial_no' => $this->order_serial_no,
             'queue_number' => $this->queue_number,
+            // [NUMÉRO CLIENT 2026-12-02] Numéro de ticket tiré au hasard que voit le client en ligne (null pour borne / comptoir).
+            'ticket_code' => \App\Services\Orders\CustomerTicketCode::forOrder($this->resource),
             'token' => $this->token,
             // [G5-F-001 / G2-HEAL-01 2026-05-23] Expose refund counter-entry
             // parent FK so ReceiptRemboursementMarker.vue (F2-HEAL-03 /

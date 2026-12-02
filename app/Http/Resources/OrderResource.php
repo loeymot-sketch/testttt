@@ -20,6 +20,8 @@ class OrderResource extends JsonResource
             'id' => $this->id,
             'order_serial_no' => $this->order_serial_no,
             'queue_number' => $this->queue_number,
+            // [NUMÉRO CLIENT 2026-12-02] Numéro de ticket tiré au hasard que voit le client en ligne (null pour borne / comptoir).
+            'ticket_code' => \App\Services\Orders\CustomerTicketCode::forOrder($this->resource),
             '_origin' => $this->source_surface,
             'user_id' => $this->user_id,
             'branch_id' => $this->branch_id,

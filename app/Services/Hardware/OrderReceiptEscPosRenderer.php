@@ -409,6 +409,26 @@ final class OrderReceiptEscPosRenderer
         if ($dt) {
             $b .= EscPosCommandBuilder::textLine($dt->format('H:i'));
         }
+        // [PAYÉ / NON PAYÉ 2026-12-02 · propriétaire] « Commande par téléphone, par exemple : payé ou non payé, c'est mieux de le
+        // préciser. » Aucun montant (la cuisine ne voit jamais de prix) ; « NON PAYÉ » en double taille. Uber est réglé chez Uber.
+        // État au moment de l'impression.
+        if (! $this->isUberOrder($order)) {
+            if ((int) ($order->payment_status ?? 0) === \App\Enums\PaymentStatus::PAID) {
+                $b .= EscPosCommandBuilder::doubleHeight(true).EscPosCommandBuilder::bold(true);
+                $b .= EscPosCommandBuilder::textLine('PAYÉ');
+                $b .= EscPosCommandBuilder::doubleHeight(false).EscPosCommandBuilder::bold(false);
+            } else {
+                // Pas de bandeau noir ici : il reste le signal des suppléments, des frites et des notes. La double taille suffit.
+                $b .= EscPosCommandBuilder::textSize(2, 2).EscPosCommandBuilder::bold(true);
+                $b .= EscPosCommandBuilder::textLine('** NON PAYÉ **');
+                $b .= EscPosCommandBuilder::textSize(1, 1).EscPosCommandBuilder::bold(false);
+            }
+        }
+        // [NUMÉRO CLIENT 2026-12-02] Le client en ligne annonce SON numéro de ticket : le voici, pour le retrouver au comptoir.
+        $ticketClient = \App\Services\Orders\CustomerTicketCode::forOrder($order);
+        if ($ticketClient !== null) {
+            $b .= $headerLine('Ticket client : '.$ticketClient);
+        }
         $b .= EscPosCommandBuilder::separator('=', $w);
         $b .= EscPosCommandBuilder::alignLeft();
         $b .= EscPosCommandBuilder::doubleHeight(true); // [TICKET-BIG] cuisine grand & lisible
@@ -440,6 +460,19 @@ final class OrderReceiptEscPosRenderer
         $ticketUber = $this->isUberOrder($order);
         $enBas = [];
         $blocsEnBas = [];
+        // [BOISSONS EN BAS 2026-12-02 · propriétaire] Toutes les autres commandes (site, téléphone, caisse, borne) font désormais
+        // comme Uber : boissons et desserts tout en bas, cumulés (« 3 Coca-Cola 33cl »).
+        $totaux = [];
+        $descendre = function (array $snap, string $instruction, int $qty) use (&$totaux): void {
+            foreach ($this->symbolic->boissonsEtDessertsDeLaLigne($snap, $instruction) as $nom => $parExemplaire) {
+                $cle = mb_strtolower((string) $nom);
+                $totaux[$cle] = ['nom' => $totaux[$cle]['nom'] ?? (string) $nom, 'q' => ($totaux[$cle]['q'] ?? 0) + $parExemplaire * $qty];
+            }
+        };
+        $sansLignesBoisson = static fn (string $note): string => implode("\n", array_filter(
+            explode("\n", $note),
+            static fn (string $l): bool => ! preg_match(\App\Services\Hardware\KitchenTicketSymbolicFormatter::LIGNE_BOISSON_RE, $l)
+        ));
         foreach ($this->bundledAddons->collapse($order->orderItems ?? collect()) as $oi) {
             $name = (string) ($oi->manual_label ?? $oi->name ?? optional($oi->orderItem)->name ?? 'Article');
             $snap = is_array($oi->composition_snapshot) ? $oi->composition_snapshot : [];
@@ -503,8 +536,11 @@ final class OrderReceiptEscPosRenderer
                 ));
                 if ($ticketUber) {
                     array_push($enBas, ...$this->symbolic->boissonsEtDessertsUber($snap, $qty));
-                    $menuDrinks = [];
+                } else {
+                    $descendre($snap, $instruction, $qty);
+                    $menuNote = $sansLignesBoisson($menuNote);
                 }
+                $menuDrinks = [];
                 $blocks[] = [
                     'head' => $qtyPrefix.$menuLine, 'menu' => null, 'supps' => $menuSupps, 'drinks' => $menuDrinks,
                     'notes' => array_values(array_filter(array_map('trim', explode("\n", $menuNote)))),
@@ -537,10 +573,15 @@ final class OrderReceiptEscPosRenderer
             // [GOAL REMARQUES 2026-10-03 · R-075] Le titre Uber non reconnu EST la ligne produit : son
             // marqueur technique ne se répète pas en note (la note du client, elle, reste).
             $note = $this->symbolic->sansMarqueurUber($note);
+            // Une boisson ou un dessert commandé SEUL : sa ligne entière descend (traité plus bas).
+            $seul = $this->symbolic->isDrinkItem($name) || $this->symbolic->isDessertItem($name);
             if ($ticketUber) {
                 array_push($enBas, ...$this->symbolic->boissonsEtDessertsUber($snap, $qty));
-                $drinks = [];
+            } elseif (! $seul) {
+                $descendre($snap, $instruction, $qty);
+                $note = $sansLignesBoisson($note);
             }
+            $drinks = [];
             $bloc = [
                 'head' => $head,
                 'menu' => $menu !== '' ? $menu : null,
@@ -554,13 +595,16 @@ final class OrderReceiptEscPosRenderer
             ];
             // Une boisson ou un dessert commandé SEUL descend aussi, écrit EN ENTIER (« Tiramisu »,
             // pas « TIR ») : en bas, c'est le nom qui évite l'oubli.
-            if ($ticketUber && ($this->symbolic->isDrinkItem($name) || $this->symbolic->isDessertItem($name))) {
+            if ($seul) {
                 $bloc['head'] = $qtyPrefix.trim($name);
                 $blocsEnBas[] = $bloc;
 
                 continue;
             }
             $blocks[] = $bloc;
+        }
+        foreach ($totaux as $t) {
+            $enBas[] = $t['q'].' '.$t['nom'];
         }
         if ($enBas !== [] || $blocsEnBas !== []) {
             $blocks[] = [
@@ -571,15 +615,21 @@ final class OrderReceiptEscPosRenderer
         }
 
         $halfW = (int) max(8, floor($w / 2));
-        foreach ($blocks as $blk) {
+        foreach ($blocks as $rang => $blk) {
+            // [SÉPARATIONS 2026-12-02 · propriétaire] « Une petite séparation entre chaque produit, que ça ne soit pas comme un
+            // paragraphe. » Un trait entre deux blocs ; un trait double avant « BOISSONS / DESSERTS ».
             if (! empty($blk['separateur'])) {
+                $b .= EscPosCommandBuilder::separator('=', $w);
+            } elseif ($rang > 0) {
                 $b .= EscPosCommandBuilder::separator('-', $w);
             }
             // [T2-CUISINE 2026-07-05] Ligne produit en DOUBLE TAILLE (2×2) → grosse & lisible de
             // loin (owner : « ça sort trop petit »). Avec les codes 3 lettres (CAY/TER) elle tient
             // en général sur une ligne. Enroulée à la MOITIÉ de la largeur (double-largeur = 2 col
             // physiques/caractère) → JAMAIS coupée par l'imprimante, elle passe à la ligne proprement.
-            $b .= EscPosCommandBuilder::doubleSize(true).EscPosCommandBuilder::bold(true);
+            // [PRODUIT PLUS GRAND 2026-12-02 · propriétaire] « L'écriture de chaque produit, disons 30 % plus grande » : l'imprimante
+            // ne connaît que des multiples entiers — largeur ×2 gardée (même enroulement), hauteur ×3 au lieu de ×2.
+            $b .= EscPosCommandBuilder::textSize(2, 3).EscPosCommandBuilder::bold(true);
             // [GOAL CAISSE/CUISINE #7 2026-10-02] La ligne produit qui porte au moins un supplément
             // COMMENCE par un « # » gras : le cuisinier voit d'un coup d'œil qu'il y a un extra à
             // lire dessous (jumeau écran : KdsOrderLine « kds-line__hash »).
