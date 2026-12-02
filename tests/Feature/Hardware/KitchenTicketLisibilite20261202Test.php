@@ -137,7 +137,14 @@ class KitchenTicketLisibilite20261202Test extends TestCase
         $o = $this->commande([['name' => 'Cayenne']], ['source_surface' => 'web']);
         $o->id = 777;
         $recu = app(OrderReceiptEscPosRenderer::class)->renderClientTicket($o);
-        $this->assertStringContainsString('Votre ticket : '.CustomerTicketCode::forId(777), $recu);
+        $this->assertStringContainsString('Votre ticket', $recu);
+        $this->assertStringContainsString(CustomerTicketCode::forId(777), $recu);
+        $this->assertStringNotContainsString('A0063', $recu, 'le client en ligne ne voit pas notre numéro de file');
+        $this->assertStringContainsString('0212262999', $recu, 'la série du document reste imprimée');
+
+        $borne = app(OrderReceiptEscPosRenderer::class)->renderClientTicket($this->commande([['name' => 'Cayenne']], ['source_surface' => 'kiosk']));
+        $this->assertStringContainsString('A0063', $borne, 'à la borne, le client est appelé par son numéro');
+        $this->assertStringNotContainsString('Votre ticket', $borne);
     }
 
     public function test_un_trait_separe_les_produits_et_le_produit_est_ecrit_en_hauteur_triple(): void

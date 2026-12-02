@@ -127,7 +127,14 @@ final class OrderReceiptEscPosRenderer
 
         // ── N° de ticket (gros) + date (centrés) ────────────────────────────
         $serial = (string) ($order->order_serial_no ?? $order->id);
-        $ticketNo = (string) ($order->queue_number ?: $serial);
+        // [NUMÉRO CLIENT 2026-12-02 · propriétaire] Commande EN LIGNE : le reçu du client porte son ticket « T- », celui de son
+        // téléphone et de l'écran des numéros, et non notre numéro de file (qui se suit). Borne et comptoir : inchangé (le client
+        // y est appelé par son numéro). La série et le numéro fiscal restent imprimés plus bas (obligation légale).
+        $ticketDuClient = \App\Services\Orders\CustomerTicketCode::forOrder($order);
+        $ticketNo = (string) ($ticketDuClient ?? ($order->queue_number ?: $serial));
+        if ($ticketDuClient !== null) {
+            $b .= EscPosCommandBuilder::textLine('Votre ticket');
+        }
         // Le n° de file (« A0004 ») est court → double taille OK s'il tient en largeur/2,
         // sinon double HAUTEUR (jamais de débordement largeur).
         if (mb_strlen($ticketNo) <= max(1, (int) floor($w / 2))) {
@@ -137,13 +144,6 @@ final class OrderReceiptEscPosRenderer
         } else {
             $b .= EscPosCommandBuilder::doubleHeight(true).EscPosCommandBuilder::bold(true);
             $b .= EscPosCommandBuilder::textWrap($ticketNo, $w);
-            $b .= EscPosCommandBuilder::doubleHeight(false).EscPosCommandBuilder::bold(false);
-        }
-        // [NUMÉRO CLIENT 2026-12-02 · relecture adverse] Le client en ligne annonce SON ticket : il doit se lire sur son reçu.
-        $ticketDuClient = \App\Services\Orders\CustomerTicketCode::forOrder($order);
-        if ($ticketDuClient !== null) {
-            $b .= EscPosCommandBuilder::doubleHeight(true).EscPosCommandBuilder::bold(true);
-            $b .= EscPosCommandBuilder::textLine('Votre ticket : '.$ticketDuClient);
             $b .= EscPosCommandBuilder::doubleHeight(false).EscPosCommandBuilder::bold(false);
         }
         $dt = $order->order_datetime ?? $order->created_at;
