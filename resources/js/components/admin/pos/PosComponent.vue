@@ -625,7 +625,7 @@
                 class="pos-shortcuts__item"
                 :data-testid="`pos-shortcut-ready-${o.id}`"
               >
-                <span class="pos-shortcuts__num">N°{{ o.queue_number || o.order_serial_no || o.id }}</span>
+                <span class="pos-shortcuts__num">N°{{ o.queue_number || o.order_serial_no || o.id }}</span><span v-if="o.ticket_code" class="pos-shortcuts__ticket keep-latin">🎫 {{ o.ticket_code }}</span>
                 <!-- [ULTRA-AUDIT 2026-09-26 · P0-18/A2] N° seul est ambigu entre jours (compteur
                      quotidien) — lève l'ambiguïté dès qu'une commande n'est pas du jour. -->
                 <span v-if="shortcutDateBadge(o)" class="pos-shortcuts__date-badge" :data-testid="`pos-shortcut-date-${o.id}`">{{ shortcutDateBadge(o) }}</span>
@@ -710,7 +710,7 @@
                 class="pos-shortcuts__item"
                 :data-testid="`pos-shortcut-cash-${o.id}`"
               >
-                <span class="pos-shortcuts__num">N°{{ o.queue_number || o.order_serial_no || o.id }}</span>
+                <span class="pos-shortcuts__num">N°{{ o.queue_number || o.order_serial_no || o.id }}</span><span v-if="o.ticket_code" class="pos-shortcuts__ticket keep-latin">🎫 {{ o.ticket_code }}</span>
                 <!-- [ULTRA-AUDIT 2026-09-26 · P0-18/A2] N° seul est ambigu entre jours (compteur
                      quotidien) — lève l'ambiguïté dès qu'une commande n'est pas du jour. -->
                 <span v-if="shortcutDateBadge(o)" class="pos-shortcuts__date-badge" :data-testid="`pos-shortcut-date-${o.id}`">{{ shortcutDateBadge(o) }}</span>
@@ -853,12 +853,10 @@
                 class="pos-shortcuts__item"
                 :data-testid="`pos-shortcut-web-${o.id}`"
               >
-                <span class="pos-shortcuts__num">N°{{ o.queue_number || o.order_serial_no || o.id }}</span>
+                <span class="pos-shortcuts__num">N°{{ o.queue_number || o.order_serial_no || o.id }}</span><span v-if="o.ticket_code" class="pos-shortcuts__ticket keep-latin">🎫 {{ o.ticket_code }}</span>
                 <!-- [ULTRA-AUDIT 2026-09-26 · P0-18/A2] N° seul est ambigu entre jours (compteur
                      quotidien) — lève l'ambiguïté dès qu'une commande n'est pas du jour. -->
                 <span v-if="shortcutDateBadge(o)" class="pos-shortcuts__date-badge" :data-testid="`pos-shortcut-date-${o.id}`">{{ shortcutDateBadge(o) }}</span>
-                <!-- [NUMÉRO CLIENT 2026-12-02] Ce que le client en ligne annonce (il ne voit pas notre N°). -->
-                <span v-if="o.ticket_code" class="pos-shortcuts__ticket keep-latin" :data-testid="`pos-shortcut-ticket-${o.id}`">🎫 {{ o.ticket_code }}</span>
                 <!-- [VG-2026-10-21 M4-002] Livraison web : heure de départ réelle de la tournée. -->
                 <span
                   v-if="departLivraison(o)"
@@ -978,7 +976,7 @@
                 class="pos-shortcuts__item"
                 :data-testid="`pos-shortcut-web-paid-${o.id}`"
               >
-                <span class="pos-shortcuts__num">N°{{ o.queue_number || o.order_serial_no || o.id }}</span>
+                <span class="pos-shortcuts__num">N°{{ o.queue_number || o.order_serial_no || o.id }}</span><span v-if="o.ticket_code" class="pos-shortcuts__ticket keep-latin">🎫 {{ o.ticket_code }}</span>
                 <!-- [ULTRA-AUDIT 2026-09-26 · P0-18/A2] N° seul est ambigu entre jours (compteur
                      quotidien) — lève l'ambiguïté dès qu'une commande n'est pas du jour. -->
                 <span v-if="shortcutDateBadge(o)" class="pos-shortcuts__date-badge" :data-testid="`pos-shortcut-date-${o.id}`">{{ shortcutDateBadge(o) }}</span>

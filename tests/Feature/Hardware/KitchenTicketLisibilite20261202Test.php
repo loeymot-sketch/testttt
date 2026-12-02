@@ -105,6 +105,41 @@ class KitchenTicketLisibilite20261202Test extends TestCase
         $this->assertSame([['qty' => 2, 'name' => 'Fanta Orange 33cl']], array_values($livreur), 'le livreur voit aussi la boisson');
     }
 
+    /** [relecture adverse] Sécurité alimentaire et comptes : une consigne ne descend pas, deux canettes identiques = 2. */
+    public function test_une_consigne_allergie_reste_sous_le_produit_et_deux_canettes_identiques_font_deux(): void
+    {
+        $t = $this->texte($this->commande([[
+            'name' => 'Cayenne', 'instruction' => 'Boisson : pas de glaçons, allergie arachide',
+            'snapshot' => ['lines' => [], 'extras' => [], 'addons' => [
+                ['role' => 'drink', 'quantity' => 1, 'addon_name' => 'Coca-Cola 33cl'],
+                ['role' => 'drink', 'quantity' => 1, 'addon_name' => 'Coca-Cola 33cl'],
+            ]],
+        ]]));
+        $bas = (int) strpos($t, 'BOISSONS / DESSERTS');
+        $this->assertStringContainsString('allergie arachide', preg_replace('/\s+/u', ' ', substr($t, 0, $bas)), 'la consigne reste sous son produit');
+        $this->assertStringContainsString('2 Coca-Cola 33cl', substr($t, $bas));
+    }
+
+    public function test_un_dessert_a_choix_garde_son_parfum(): void
+    {
+        $t = $this->texte($this->commande([['name' => 'Glace', 'snapshot' => ['lines' => [['attribute_name' => 'Parfum', 'variation_name' => 'Vanille']], 'extras' => [], 'addons' => []]]]));
+        $this->assertStringContainsString('Glace (Vanille)', $t);
+    }
+
+    public function test_une_commande_remboursee_n_est_jamais_annoncee_non_payee(): void
+    {
+        $t = $this->texte($this->commande([['name' => 'Cayenne']], ['payment_status' => PaymentStatus::REFUNDED]));
+        $this->assertStringNotContainsString('PAYÉ', $t);
+    }
+
+    public function test_le_recu_du_client_en_ligne_porte_son_ticket(): void
+    {
+        $o = $this->commande([['name' => 'Cayenne']], ['source_surface' => 'web']);
+        $o->id = 777;
+        $recu = app(OrderReceiptEscPosRenderer::class)->renderClientTicket($o);
+        $this->assertStringContainsString('Votre ticket : '.CustomerTicketCode::forId(777), $recu);
+    }
+
     public function test_un_trait_separe_les_produits_et_le_produit_est_ecrit_en_hauteur_triple(): void
     {
         $o = $this->commande([['name' => 'Cayenne'], ['name' => 'Tacos L']]);

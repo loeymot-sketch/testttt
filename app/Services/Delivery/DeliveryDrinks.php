@@ -73,10 +73,15 @@ final class DeliveryDrinks
             $found[$key] = ['name' => $drink, 'qty' => max($found[$key]['qty'] ?? 0, $q)];
         };
 
-        foreach ($this->symbolic->drinkLines($snap) as $row) {          // « 1 Coca-Cola 33cl »
+        $formule = [];
+        foreach ($this->symbolic->drinkLines($snap) as $row) {          // « 1 Coca-Cola 33cl » — deux lignes identiques = 2
             if (preg_match('/^(\d+)\s+(.+)$/u', $row, $m)) {
-                $add($m[2], (int) $m[1]);
+                $cle = mb_strtolower(trim($m[2]));
+                $formule[$cle] = ['nom' => trim($m[2]), 'q' => ($formule[$cle]['q'] ?? 0) + (int) $m[1]];
             }
+        }
+        foreach ($formule as $f) {
+            $add($f['nom'], $f['q']);
         }
         foreach (preg_split('/\R/u', $instruction) ?: [] as $ln) {      // « BOISSON: Hawaï 33cl »
             if (preg_match('/^\s*(?:↳\s*)?boissons?(?:\s+menu)?\s*:\s*(.+?)\s*\.?\s*$/iu', $ln, $m)) { // « BOISSON: X » (caisse), « Boisson menu: X » (site)

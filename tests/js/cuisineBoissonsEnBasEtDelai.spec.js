@@ -41,6 +41,15 @@ describe('Délai de préparation en un appui', () => {
         expect(w.emitted('update:modelValue').at(-1)).toEqual([17]);
         w.unmount();
     });
+
+    it('[relecture adverse] et aussi depuis la fenêtre, pour un écran tactile sans clavier', async () => {
+        const w = monter();
+        await t(w, 'delai-bascule').trigger('click');
+        await t(w, 'delai-autre').setValue('17');
+        await w.find('form').trigger('submit');
+        expect(w.emitted('update:modelValue').at(-1)).toEqual([17]);
+        w.unmount();
+    });
 });
 
 const menu = (boisson) => ({ lines: [], extras: [], addons: [{ role: 'menu_boisson', quantity: 1, addon_name: boisson }] });
@@ -68,6 +77,23 @@ describe('Écran cuisine — boissons et desserts en bas', () => {
         const lignes = JSON.stringify(produits[0].lines);
         expect(lignes).not.toContain('Fanta');
         expect(lignes).toContain('Sans oignon');
+    });
+
+    it('[relecture adverse] une consigne d’allergie reste sous le produit ; deux canettes identiques font 2', () => {
+        const coca = { role: 'drink', quantity: 1, addon_name: 'Coca-Cola 33cl' };
+        const { produits, totaux } = organiserCuisine([{ id: 8, item_name: 'Sandwich Cayenne', quantity: 1, instruction: 'Boisson : pas de glaçons, allergie arachide', composition_snapshot: { lines: [], extras: [], addons: [coca, { ...coca }] } }]);
+        expect(totaux).toEqual(['2× Coca-Cola 33cl']);
+        expect(JSON.stringify(produits[0].lines)).toContain('allergie arachide');
+    });
+
+    it('[relecture adverse] une commande avec supplément payant garde son cadre sur la fiche', () => {
+        const avec = [{ id: 1, item_name: 'Tacos L', quantity: 1, composition_snapshot: { lines: [], addons: [], extras: [{ extra_name: 'Cheddar', quantity: 1, unit_price: 1, line_total: 1 }] } }];
+        expect(carte({ order_items: avec }).classes()).toContain('kds-card--has-supplements');
+        expect(carte().classes()).not.toContain('kds-card--has-supplements');
+    });
+
+    it('[relecture adverse] remboursée : ni « payé » ni « non payé »', () => {
+        expect(t(carte({ payment_status: paymentStatusEnum.REFUNDED }), 'kds-card-reglement-9').exists()).toBe(false);
     });
 
     const carte = (extra = {}) => mount(KdsOrderCard, {

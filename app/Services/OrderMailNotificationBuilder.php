@@ -39,7 +39,7 @@ class OrderMailNotificationBuilder
             $user = User::find($this->order->user_id);
             if (!blank($user)) {
                 if ($user->email) {
-                    $this->message($user->name, $user->email, $this->status, $this->order->order_serial_no);
+                    $this->message($user->name, $user->email, $this->status, \App\Services\Orders\CustomerTicketCode::forOrder($this->order) ?? $this->order->order_serial_no);
                 }
             }
         }

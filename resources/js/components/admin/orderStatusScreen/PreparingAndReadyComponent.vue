@@ -67,7 +67,7 @@
         <li v-for="item in preparingItems" :key="item.id"
           class="oss-order-number"
           :class="item.queue_number ? 'text-[#991B1B]' : 'text-[#1F1F39]'">
-          {{ item.queue_number ? 'N°' + item.queue_number : item.token }}
+          {{ item.ticket_code || (item.queue_number ? 'N°' + item.queue_number : item.token) }}
         </li>
       </transition-group>
       <!-- [AUDIT-R3 2026-08-06] État vide PARLANT : un tiret ne dit rien au client
@@ -97,7 +97,7 @@
         <li v-for="item in preparedItems" :key="item.id"
           class="oss-order-number text-[#0E7C3A] font-extrabold"
           :class="newReadyIds.has(item.id) ? 'oss-new-ready oss-pulse-ready' : ''">
-          {{ item.queue_number ? 'N°' + item.queue_number : item.token }}
+          {{ item.ticket_code || (item.queue_number ? 'N°' + item.queue_number : item.token) }}
         </li>
       </transition-group>
       <p v-if="preparedItems.length === 0"

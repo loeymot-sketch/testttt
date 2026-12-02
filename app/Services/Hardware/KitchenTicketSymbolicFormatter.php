@@ -1096,41 +1096,65 @@ final class KitchenTicketSymbolicFormatter
      */
     public function boissonsEtDessertsDeLaLigne(array $snapshot, ?string $instruction): array
     {
-        $trouve = [];
-        $ajouter = function (string $nom, int $q) use (&$trouve): void {
+        // Trois voies disent la même chose autrement (formule, ligne « Boisson : X », parenthèse de la borne). DANS une voie les
+        // lignes s'ADDITIONNENT (deux fois la même canette = 2) ; ENTRE les voies, c'est la même boisson : le maximum fait foi.
+        $voies = [[], [], []];
+        $noms = [];
+        $ajouter = function (int $voie, string $nom, int $q) use (&$voies, &$noms): void {
             $nom = trim($nom, " \t.");
             if ($nom === '' || $this->isMenuItem($nom)) {
                 return;
             }
             $cle = self::normalizeDrinkKey($nom);
-            $trouve[$cle] = ['nom' => $trouve[$cle]['nom'] ?? $nom, 'q' => max($trouve[$cle]['q'] ?? 0, $q)];
+            $noms[$cle] ??= $nom;
+            $voies[$voie][$cle] = ($voies[$voie][$cle] ?? 0) + $q;
         };
 
         foreach ($this->drinkLines($snapshot) as $ligne) {
             if (preg_match('/^(\d+)\s+(.+)$/u', $ligne, $m)) {
-                $ajouter($m[2], (int) $m[1]);
+                $ajouter(0, $m[2], (int) $m[1]);
             }
         }
         foreach (($snapshot['addons'] ?? []) as $a) {
-            if (strtolower((string) ($a['role'] ?? '')) === 'dessert') {
-                $ajouter((string) ($a['addon_name'] ?? $a['name'] ?? ''), max(1, (int) ($a['quantity'] ?? 1)));
+            if (strtolower((string) ($a['role'] ?? '')) === 'dessert' && ($snapshot['source'] ?? '') !== 'uber_eats_photo') {
+                $ajouter(0, (string) ($a['addon_name'] ?? $a['name'] ?? ''), max(1, (int) ($a['quantity'] ?? 1)));
             }
         }
         foreach (preg_split('/\R/u', (string) $instruction) ?: [] as $ln) {
-            if (preg_match(self::LIGNE_BOISSON_RE, $ln, $m)) {
-                $ajouter($m[1], 1);
+            $nom = $this->boissonEcriteSeule($ln);
+            if ($nom !== null) {
+                $ajouter(1, $nom, 1);
             }
         }
         foreach ($this->formuleDrinkNames((string) $instruction) as $nom) {
-            $ajouter($nom, 1);
+            $ajouter(2, $nom, 1);
         }
 
         $out = [];
-        foreach ($trouve as $t) {
-            $out[$t['nom']] = $t['q'];
+        foreach ($noms as $cle => $nom) {
+            $out[$nom] = max($voies[0][$cle] ?? 0, $voies[1][$cle] ?? 0, $voies[2][$cle] ?? 0);
         }
 
         return $out;
+    }
+
+    /**
+     * Le nom de la boisson ou du dessert d'une ligne d'instruction qui ne dit QUE cela, sinon null.
+     * [relecture adverse 2026-12-02 · sécurité] « Boisson : pas de glaçons, allergie arachide » n'est PAS une canette : toute
+     * ligne qui porte une consigne (allergie, sans, pas de, note, deuxième phrase) ou dont la valeur n'est pas un nom de
+     * boisson / dessert reste sous son produit. Mieux vaut une boisson en haut qu'une allergie perdue.
+     */
+    public function boissonEcriteSeule(string $ligne): ?string
+    {
+        if (! preg_match(self::LIGNE_BOISSON_RE, $ligne, $m)) {
+            return null;
+        }
+        $nom = trim($m[1], " \t.");
+        if (preg_match('/allerg|\bsans\b|\bpas\b|\bnote\b|\.\s+\S/iu', $nom) || ! ($this->isDrinkItem($nom) || $this->isDessertItem($nom))) {
+            return null;
+        }
+
+        return $nom;
     }
 
     /**

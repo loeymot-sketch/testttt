@@ -1236,31 +1236,42 @@ export function estDessertSeul(nom) {
     return n !== '' && !/menu|formule/.test(n) && DESSERT_RE.test(n);
 }
 
-/** Boissons et desserts pris AVEC une ligne, par exemplaire : [{ nom, q }]. La même boisson lue deux fois compte une fois. */
+/** Nom de la boisson / du dessert d'une ligne qui ne dit QUE cela, sinon null (jumeau PHP boissonEcriteSeule : jamais une consigne). */
+export function boissonEcriteSeule(ligne) {
+    const m = LIGNE_BOISSON_RE.exec(String(ligne || ''));
+    if (!m) return null;
+    const nom = m[1].replace(/^[\s.]+|[\s.]+$/g, '');
+    if (/allerg|\bsans\b|\bpas\b|\bnote\b|\.\s+\S/iu.test(nom) || !(isDrinkName(nom) || estDessertSeul(nom))) return null;
+    return nom;
+}
+
+/** Boissons et desserts pris AVEC une ligne, par exemplaire : [{ nom, q }]. Dans une voie on ADDITIONNE ; entre voies, le maximum. */
 export function boissonsEtDessertsDeLaLigne(orderItem) {
-    const trouve = new Map();
-    const ajouter = (brut, q) => {
+    const voies = [new Map(), new Map(), new Map()];
+    const noms = new Map();
+    const ajouter = (voie, brut, q) => {
         const nom = String(brut || '').replace(/^[\s.]+|[\s.]+$/g, '');
         if (!nom || isMenuItem(nom)) return;
         const cle = nom.toLowerCase().replace(/\s+/g, ' ');
-        const deja = trouve.get(cle);
-        trouve.set(cle, { nom: deja ? deja.nom : nom, q: Math.max(deja ? deja.q : 0, q) });
+        if (!noms.has(cle)) noms.set(cle, nom);
+        voies[voie].set(cle, (voies[voie].get(cle) || 0) + q);
     };
     for (const l of drinkAddonLabels(orderItem)) {
         const m = /^(\d+)×\s*(.+)$/u.exec(l);
-        if (m) ajouter(m[2], parseInt(m[1], 10));
+        if (m) ajouter(0, m[2], parseInt(m[1], 10));
     }
+    const photoUber = orderItem?.composition_snapshot?.source === 'uber_eats_photo';
     for (const a of readAddons(orderItem)) {
-        if (String(a?.role || '').toLowerCase() === 'dessert') ajouter(addonName(a), parseInt(a?.quantity, 10) || 1);
+        if (!photoUber && String(a?.role || '').toLowerCase() === 'dessert') ajouter(0, addonName(a), parseInt(a?.quantity, 10) || 1);
     }
     const instruction = String(orderItem?.instruction || '');
     for (const ln of instruction.split(/\r?\n/)) {
-        const m = LIGNE_BOISSON_RE.exec(ln);
-        if (m) ajouter(m[1], 1);
+        const nom = boissonEcriteSeule(ln);
+        if (nom) ajouter(1, nom, 1);
     }
-    for (const l of extractFormuleDrinkLines(instruction)) ajouter(l.replace(/^BOISSON:\s*/u, ''), 1);
+    for (const l of extractFormuleDrinkLines(instruction)) ajouter(2, l.replace(/^BOISSON:\s*/u, ''), 1);
 
-    return [...trouve.values()];
+    return [...noms].map(([cle, nom]) => ({ nom, q: Math.max(...voies.map((v) => v.get(cle) || 0)) }));
 }
 
 /**
@@ -1277,7 +1288,10 @@ export function organiserCuisine(items) {
         const nom = String(item?.item_name || item?.name || '');
         const libre = item?.line_type === 'manual_supplement';
         if (!libre && !isMenuItem(nom) && (isDrinkName(nom) || estDessertSeul(nom))) {
-            const lines = rendu.lines.map((l) => (l.type === 'symbolic-main' ? { ...l, label: nom.trim() } : l));
+            // Un dessert à choix (parfum…) garde son choix à côté de son nom.
+            const choix = isDrinkName(nom) ? [] : (item?.composition_snapshot?.lines || []).map((l) => String(l?.variation_name || '').trim()).filter(Boolean);
+            const titre = choix.length ? `${nom.trim()} (${choix.join(', ')})` : nom.trim();
+            const lines = rendu.lines.map((l) => (l.type === 'symbolic-main' ? { ...l, label: titre } : l));
             seuls.push({ item, lines });
             continue;
         }
@@ -1291,7 +1305,7 @@ export function organiserCuisine(items) {
         for (const l of rendu.lines) {
             if (l.type === 'menu_child') continue;
             if (l.type === 'instruction') {
-                const reste = String(l.label || '').split('\n').filter((x) => !LIGNE_BOISSON_RE.test(x)).join('\n').trim();
+                const reste = String(l.label || '').split('\n').filter((x) => boissonEcriteSeule(x) === null).join('\n').trim();
                 if (reste) lines.push({ ...l, label: reste, visualClass: kdsInstructionVisualClass(reste) });
                 continue;
             }

@@ -113,7 +113,7 @@ class LoyaltyService
             'points' => $totalPointsToRefund,
             'balance_after' => $balanceAfter,
             'source_surface' => $sourceSurface,
-            'description' => 'Remboursement fidélité suite annulation commande #' . ($order->order_serial_no ?? $order->id),
+            'description' => 'Remboursement fidélité suite annulation commande #' . (\App\Services\Orders\CustomerTicketCode::forOrder($order) ?? $order->order_serial_no ?? $order->id),
         ]);
 
         Log::info('[Loyalty] Points refunded on cancel', [

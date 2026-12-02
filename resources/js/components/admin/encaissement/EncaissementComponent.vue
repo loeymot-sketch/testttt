@@ -158,6 +158,8 @@
                                     {{ originBadge(order).label }}
                                 </span>
                                 <span class="enc-queue" v-if="order.queue_number">N°{{ order.queue_number }}</span>
+                                <!-- [NUMÉRO CLIENT 2026-12-02] Ce que le client en ligne annonce au comptoir. -->
+                                <span v-if="order.ticket_code" class="enc-ticket-client keep-latin" :data-testid="`enc-ticket-${order.id}`">🎫 {{ order.ticket_code }}</span>
                                 <!--
                                   [QA 2026-09-28 · P0-18] Le numéro court est un compteur
                                   QUOTIDIEN par branche, et cette file n'a volontairement PAS

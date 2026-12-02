@@ -139,6 +139,13 @@ final class OrderReceiptEscPosRenderer
             $b .= EscPosCommandBuilder::textWrap($ticketNo, $w);
             $b .= EscPosCommandBuilder::doubleHeight(false).EscPosCommandBuilder::bold(false);
         }
+        // [NUMÉRO CLIENT 2026-12-02 · relecture adverse] Le client en ligne annonce SON ticket : il doit se lire sur son reçu.
+        $ticketDuClient = \App\Services\Orders\CustomerTicketCode::forOrder($order);
+        if ($ticketDuClient !== null) {
+            $b .= EscPosCommandBuilder::doubleHeight(true).EscPosCommandBuilder::bold(true);
+            $b .= EscPosCommandBuilder::textLine('Votre ticket : '.$ticketDuClient);
+            $b .= EscPosCommandBuilder::doubleHeight(false).EscPosCommandBuilder::bold(false);
+        }
         $dt = $order->order_datetime ?? $order->created_at;
         if ($dt) {
             $b .= EscPosCommandBuilder::textWrap($this->frenchDateTime($dt), $w);
@@ -413,11 +420,13 @@ final class OrderReceiptEscPosRenderer
         // préciser. » Aucun montant (la cuisine ne voit jamais de prix) ; « NON PAYÉ » en double taille. Uber est réglé chez Uber.
         // État au moment de l'impression.
         if (! $this->isUberOrder($order)) {
-            if ((int) ($order->payment_status ?? 0) === \App\Enums\PaymentStatus::PAID) {
+            $etat = (int) ($order->payment_status ?? 0);
+            if ($etat === \App\Enums\PaymentStatus::PAID) {
                 $b .= EscPosCommandBuilder::doubleHeight(true).EscPosCommandBuilder::bold(true);
                 $b .= EscPosCommandBuilder::textLine('PAYÉ');
                 $b .= EscPosCommandBuilder::doubleHeight(false).EscPosCommandBuilder::bold(false);
-            } else {
+            } elseif (in_array($etat, [\App\Enums\PaymentStatus::UNPAID, \App\Enums\PaymentStatus::PENDING_COUNTER], true)) {
+                // Remboursée ou autre état : ne rien affirmer (« non payé » ferait réencaisser).
                 // Pas de bandeau noir ici : il reste le signal des suppléments, des frites et des notes. La double taille suffit.
                 $b .= EscPosCommandBuilder::textSize(2, 2).EscPosCommandBuilder::bold(true);
                 $b .= EscPosCommandBuilder::textLine('** NON PAYÉ **');
@@ -469,9 +478,9 @@ final class OrderReceiptEscPosRenderer
                 $totaux[$cle] = ['nom' => $totaux[$cle]['nom'] ?? (string) $nom, 'q' => ($totaux[$cle]['q'] ?? 0) + $parExemplaire * $qty];
             }
         };
-        $sansLignesBoisson = static fn (string $note): string => implode("\n", array_filter(
+        $sansLignesBoisson = fn (string $note): string => implode("\n", array_filter(
             explode("\n", $note),
-            static fn (string $l): bool => ! preg_match(\App\Services\Hardware\KitchenTicketSymbolicFormatter::LIGNE_BOISSON_RE, $l)
+            fn (string $l): bool => $this->symbolic->boissonEcriteSeule($l) === null
         ));
         foreach ($this->bundledAddons->collapse($order->orderItems ?? collect()) as $oi) {
             $name = (string) ($oi->manual_label ?? $oi->name ?? optional($oi->orderItem)->name ?? 'Article');
@@ -577,7 +586,8 @@ final class OrderReceiptEscPosRenderer
             $seul = $this->symbolic->isDrinkItem($name) || $this->symbolic->isDessertItem($name);
             if ($ticketUber) {
                 array_push($enBas, ...$this->symbolic->boissonsEtDessertsUber($snap, $qty));
-            } elseif (! $seul) {
+            } else {
+                // Y compris pour une boisson / un dessert commandé seul : une boisson prise avec lui doit sortir aussi.
                 $descendre($snap, $instruction, $qty);
                 $note = $sansLignesBoisson($note);
             }
@@ -596,7 +606,11 @@ final class OrderReceiptEscPosRenderer
             // Une boisson ou un dessert commandé SEUL descend aussi, écrit EN ENTIER (« Tiramisu »,
             // pas « TIR ») : en bas, c'est le nom qui évite l'oubli.
             if ($seul) {
-                $bloc['head'] = $qtyPrefix.trim($name);
+                // Un dessert à choix (parfum…) garde son choix à côté de son nom.
+                $choix = ! $ticketUber && ! $this->symbolic->isDrinkItem($name)
+                    ? array_filter(array_map(static fn ($l): string => trim((string) ($l['variation_name'] ?? '')), (array) ($snap['lines'] ?? [])))
+                    : [];
+                $bloc['head'] = $qtyPrefix.trim($name).($choix !== [] ? ' ('.implode(', ', $choix).')' : '');
                 $bloc['dansLeBas'] = true; // sous « BOISSONS / DESSERTS » : une liste serrée, sans trait entre chaque canette
                 $blocsEnBas[] = $bloc;
 

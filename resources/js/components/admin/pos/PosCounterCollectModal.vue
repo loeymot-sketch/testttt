@@ -60,6 +60,7 @@
             <span class="cc-modal-order-no">
               N° {{ order?.queue_number || order?.order_serial_no || order?.id }}
             </span>
+            <span v-if="order?.ticket_code" class="cc-modal-order-no keep-latin" data-testid="cc-modal-ticket">🎫 {{ order.ticket_code }}</span>
             <!-- [AUDIT-F P2-2 2026-08-06] L'origine était écrite « BORNE » EN DUR : une
                  commande téléphone ou web à encaisser s'annonçait comme une borne, en
                  contradiction avec le badge de la liste (« Caisse »/« Téléphone »). Le

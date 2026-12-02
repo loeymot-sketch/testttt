@@ -278,7 +278,7 @@
 <script>
 import KdsOrderLine from './KdsOrderLine.vue';
 import { orderHasAnyAllergen } from '../../../helpers/kdsCustomization.js';
-import { cuissonForOrder, organiserCuisine } from '../../../helpers/kdsSymbolic.js';
+import { cuissonForOrder, organiserCuisine, renderItemSymbolic } from '../../../helpers/kdsSymbolic.js';
 import paymentStatusEnum from '../../../enums/modules/paymentStatusEnum';
 // [T-KDS-MENU-DOUBLON 2026-08-19 · GOAL owner] Repli des lignes de formule
 // déjà décrites sous leur produit parent — voir helpers/kdsBundledAddons.js.
@@ -397,9 +397,10 @@ export default {
         reglement() {
             if (String(this.order?.source_surface || '').toLowerCase().startsWith('uber')) return null;
             if (this.order?.payment_status === undefined || this.order?.payment_status === null) return null;
-            return Number(this.order.payment_status) === paymentStatusEnum.PAID
-                ? { cle: 'paye', texte: 'PAYÉ' }
-                : { cle: 'impaye', texte: 'NON PAYÉ' };
+            const etat = Number(this.order.payment_status);
+            if (etat === paymentStatusEnum.PAID) return { cle: 'paye', texte: 'PAYÉ' };
+            // Remboursée ou autre état : ne rien affirmer.
+            return etat === paymentStatusEnum.UNPAID || etat === paymentStatusEnum.PENDING_COUNTER ? { cle: 'impaye', texte: 'NON PAYÉ' } : null;
         },
         // [REMETTRE-EN-PRÉPARATION 2026-08-13] Le bouton « remettre en préparation » n'a de sens
         // que sur une commande déjà déclarée prête. On lit l'état dérivé du statut plutôt que le
@@ -560,7 +561,7 @@ export default {
             const items = (this.order && this.order.order_items) || [];
             return items.some((item) => {
                 try {
-                    return this.renderItemLines(item).some((l) => l && l.type === 'supplement');
+                    return renderItemSymbolic(item).lines.some((l) => l && l.type === 'supplement');
                 } catch (e) {
                     return false;
                 }
@@ -781,7 +782,7 @@ export default {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 26px;
+    height: 32px; /* à 26 px la pastille « Allergie » (32 px) débordait sur le bandeau de cuisson */
     padding: 6px 12px 0;
 }
 .kds-card__shortcut {

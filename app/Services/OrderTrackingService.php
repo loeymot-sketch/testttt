@@ -129,7 +129,8 @@ class OrderTrackingService
 
         return [
             'found' => true,
-            'queue_number' => $order->queue_number ?: $order->order_serial_no,
+            // [NUMÉRO CLIENT 2026-12-02] Page de suivi PUBLIQUE : le client en ligne y lit son ticket, pas notre numéro de file.
+            'queue_number' => \App\Services\Orders\CustomerTicketCode::forOrder($order) ?: ($order->queue_number ?: $order->order_serial_no),
             'status' => $status,
             'status_label' => $label,
             'step' => $step,

@@ -51,6 +51,13 @@
               <small>prête {{ heurePrete(m) }}</small>
             </button>
           </div>
+          <!-- Valeur libre sur écran tactile (« je mets 17 minutes ») : le champ de la fiche n'ouvre pas le clavier. -->
+          <form class="choix-delai__autre" @submit.prevent="validerAutre">
+            <label :for="`${testid}-autre`">Autre durée</label>
+            <input :id="`${testid}-autre`" v-model="autre" type="number" inputmode="numeric" :min="min" :max="max" :data-testid="`${testid}-autre`" />
+            <span>min</span>
+            <button type="submit" :data-testid="`${testid}-autre-ok`">Valider</button>
+          </form>
         </div>
       </div>
     </Teleport>
@@ -71,7 +78,7 @@ export default {
     },
     emits: ['update:modelValue'],
     data() {
-        return { ouvert: false, delais: DELAIS_PROPOSES, min: TEMPS_PREPARATION_MIN, max: TEMPS_PREPARATION_MAX, maintenant: Date.now() };
+        return { ouvert: false, autre: '', delais: DELAIS_PROPOSES, min: TEMPS_PREPARATION_MIN, max: TEMPS_PREPARATION_MAX, maintenant: Date.now() };
     },
     methods: {
         // Ouverture au CLIC, jamais à la prise de focus : constaté en navigateur réel, ce qui apparaît à l'appui peut déplacer la
@@ -82,6 +89,12 @@ export default {
         },
         fermer() {
             this.ouvert = false;
+        },
+        validerAutre() {
+            const n = parseInt(this.autre, 10);
+            if (!Number.isFinite(n) || n < this.min || n > this.max) return;
+            this.autre = '';
+            this.choisir(n);
         },
         saisir(brut) {
             this.$emit('update:modelValue', parseInt(brut, 10));
@@ -112,5 +125,8 @@ export default {
 .choix-delai__option { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 68px; padding: 4px; border: 2px solid #e5e7eb; border-radius: 12px; background: #fff; color: #111827; cursor: pointer; line-height: 1.2; }
 .choix-delai__option b { font-size: 18px; }
 .choix-delai__option small { font-size: 12px; color: #4b5563; }
+.choix-delai__autre { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-weight: 700; color: #111827; }
+.choix-delai__autre input { width: 90px; min-height: 44px; padding: 0 8px; border: 2px solid #d1d5db; border-radius: 10px; font-size: 17px; font-weight: 800; text-align: center; }
+.choix-delai__autre button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: #111827; color: #fff; font-weight: 800; cursor: pointer; }
 .choix-delai__option--choisi { border-color: #F4501E; background: #FFF3EE; }
 </style>
