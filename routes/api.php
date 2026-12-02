@@ -2671,6 +2671,15 @@ Route::prefix('frontend')->name('frontend.')->middleware(['installed', 'apiKey',
         ->middleware(['throttle:30,1,loyalty-opt-in']) // [VG-2026-10-21 M1-002] compteur propre (un throttle nu partage le seau IP/compte)
         ->name('frontend.loyalty.opt-in');
 
+    // [AVIS GOOGLE · 50 POINTS 2026-12-02 · propriétaire] Récompense d'avis : une seule fois par client, chronomètre côté
+    // serveur (10 s). Aucun identifiant accepté : on n'agit que sur le compte connecté. `claim` est idempotent par
+    // construction (ligne unique par compte, verrou de ligne), donc sans clé d'idempotence.
+    Route::prefix('review-reward')->name('review-reward.')->middleware(['auth:sanctum', 'throttle:60,1,review-reward'])->group(function () {
+        Route::get('/', [\App\Http\Controllers\Frontend\ReviewRewardController::class, 'status'])->name('status');
+        Route::post('/open', [\App\Http\Controllers\Frontend\ReviewRewardController::class, 'open'])->name('open');
+        Route::post('/claim', [\App\Http\Controllers\Frontend\ReviewRewardController::class, 'claim'])->name('claim');
+    });
+
     // Phase 8.3 — POST /api/frontend/loyalty/scan : résolution QR/NFC kiosk.
     // Auth Sanctum + kiosk:order ability — Scan invoqué depuis le parcours
     // client. Toujours HTTP 200 pour ne pas bloquer le parcours (invariant §12).

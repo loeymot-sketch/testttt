@@ -164,6 +164,8 @@ class EventServiceProvider extends ServiceProvider
             // exigeait un clic). Doublon impossible — garde atomique en base.
             AutoPrintKitchenTicketOnKitchenEntry::class,
             AwardLoyaltyPointsOnDelivery::class,
+            // [AVIS GOOGLE 2026-12-02] À la remise : invitation à donner son avis (1re commande, puis toutes les 5).
+            \App\Listeners\SendReviewInviteOnPickup::class,
             // [PHASE-36-P1] FCM push notifications on status change
             SendFcmOnOrderStatusChange::class,
             // [NFC / NOTIFICATIONS 2026-11-20] Web Push vers le client (inerte tant que WEBPUSH_ENABLED=false).
