@@ -1150,12 +1150,15 @@ final class KitchenTicketSymbolicFormatter
             return null;
         }
         $nom = trim($m[1], " \t.");
-        if (preg_match('/allerg|\bsans\b|\bpas\b|\bnote\b|\.\s+\S/iu', $nom) || ! ($this->isDrinkItem($nom) || $this->isDessertItem($nom))) {
+        if (preg_match(self::CONSIGNE_BOISSON_RE, $nom) || ! ($this->isDrinkItem($nom) || $this->isDessertItem($nom))) {
             return null;
         }
 
         return $nom;
     }
+
+    /** Ce qui fait d'une ligne une CONSIGNE (santé, retrait, deuxième phrase) et non une canette. Jumeau JS CONSIGNE_BOISSON_RE. */
+    public const CONSIGNE_BOISSON_RE = '/allerg|intol|c(?:é|oe|œ)liaq|gluten|\bsans\b|\bpas\b|\bnote\b|\.\s+\S/iu';
 
     /**
      * Une note réduite à « BOISSON: X » (caisse), « Boisson menu: X » (SITE et application) ou « ↳ Boisson : X » : c'est une

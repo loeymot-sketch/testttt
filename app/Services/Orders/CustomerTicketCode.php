@@ -34,16 +34,51 @@ final class CustomerTicketCode
         return $id > 0 ? self::forId($id) : null;
     }
 
+    /**
+     * L'inverse : ce qu'un client annonce (« T-48213 ») → les identifiants de commande possibles, jusqu'à `$jusquA`.
+     * Sert à la recherche (un client conteste « Commande T-48213 » lu sur son relevé bancaire). `null` si la saisie n'est pas
+     * un ticket ; la recherche habituelle s'applique alors.
+     *
+     * @return list<int>|null
+     */
+    public static function idsPourSaisie(string $saisie, int $jusquA): ?array
+    {
+        if (preg_match('/^\s*#?\s*T\s*-?\s*(\d{5})\s*$/i', $saisie, $m) !== 1) {
+            return null;
+        }
+        $n = (int) $m[1] - 10000;
+        if ($n < 0) {
+            return [];
+        }
+        $gauche = intdiv($n, self::DEMI);
+        $droite = $n % self::DEMI;
+        for ($tour = 3; $tour >= 0; $tour--) {
+            $f = self::tour($tour, $gauche);
+            [$gauche, $droite] = [(($droite - $f) % self::DEMI + self::DEMI) % self::DEMI, $gauche];
+        }
+        $ids = [];
+        for ($id = $gauche * self::DEMI + $droite; $id <= $jusquA; $id += self::DEMI * self::DEMI) {
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids;
+    }
+
+    private static function tour(int $tour, int $valeur): int
+    {
+        return (int) hexdec(substr(hash_hmac('sha256', $tour . ':' . $valeur, (string) config('app.key', 'cle-de-repli')), 0, 7));
+    }
+
     public static function forId(int $id): string
     {
         $n = $id % (self::DEMI * self::DEMI);
         $gauche = intdiv($n, self::DEMI);
         $droite = $n % self::DEMI;
-        $cle = (string) config('app.key', 'cle-de-repli');
 
         for ($tour = 0; $tour < 4; $tour++) {
-            $f = hexdec(substr(hash_hmac('sha256', $tour . ':' . $droite, $cle), 0, 7));
-            [$gauche, $droite] = [$droite, ($gauche + $f) % self::DEMI];
+            [$gauche, $droite] = [$droite, ($gauche + self::tour($tour, $droite)) % self::DEMI];
         }
 
         return 'T-' . (10000 + $gauche * self::DEMI + $droite);

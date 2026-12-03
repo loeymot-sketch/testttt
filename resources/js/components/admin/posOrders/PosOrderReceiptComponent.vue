@@ -136,9 +136,10 @@
                         </tbody>
                     </table>
                 </div>
-                <h4 v-if="order.queue_number || order.token"
+                <h4 v-if="order.ticket_code || order.queue_number || order.token"
                     class="py-2 capitalize text-xl font-bold text-center border-b border-dashed border-gray-400">
-                    <template v-if="order.queue_number">N°{{ order.queue_number }}</template>
+                    <template v-if="order.ticket_code">Votre ticket {{ order.ticket_code }}</template>
+                    <template v-else-if="order.queue_number">N°{{ order.queue_number }}</template>
                     <template v-else>{{ $t('label.token') }} #{{ order.token }}</template>
                 </h4>
                 <div class="text-center pt-2 pb-4">

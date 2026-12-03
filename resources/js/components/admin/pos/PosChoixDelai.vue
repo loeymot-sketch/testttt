@@ -58,6 +58,7 @@
             <span>min</span>
             <button type="submit" :data-testid="`${testid}-autre-ok`">Valider</button>
           </form>
+          <p v-if="refus" class="choix-delai__refus" role="alert" :data-testid="`${testid}-refus`">Entre {{ min }} et {{ max }} minutes.</p>
         </div>
       </div>
     </Teleport>
@@ -78,13 +79,14 @@ export default {
     },
     emits: ['update:modelValue'],
     data() {
-        return { ouvert: false, autre: '', delais: DELAIS_PROPOSES, min: TEMPS_PREPARATION_MIN, max: TEMPS_PREPARATION_MAX, maintenant: Date.now() };
+        return { ouvert: false, autre: '', refus: false, delais: DELAIS_PROPOSES, min: TEMPS_PREPARATION_MIN, max: TEMPS_PREPARATION_MAX, maintenant: Date.now() };
     },
     methods: {
         // Ouverture au CLIC, jamais à la prise de focus : constaté en navigateur réel, ce qui apparaît à l'appui peut déplacer la
         // page avant le relâchement, et le clic « tombe à côté ».
         ouvrir() {
             this.maintenant = Date.now();
+            this.refus = false;
             this.ouvert = true;
         },
         fermer() {
@@ -92,7 +94,8 @@ export default {
         },
         validerAutre() {
             const n = parseInt(this.autre, 10);
-            if (!Number.isFinite(n) || n < this.min || n > this.max) return;
+            this.refus = !Number.isFinite(n) || n < this.min || n > this.max;
+            if (this.refus) return;
             this.autre = '';
             this.choisir(n);
         },
@@ -128,5 +131,6 @@ export default {
 .choix-delai__autre { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-weight: 700; color: #111827; }
 .choix-delai__autre input { width: 90px; min-height: 44px; padding: 0 8px; border: 2px solid #d1d5db; border-radius: 10px; font-size: 17px; font-weight: 800; text-align: center; }
 .choix-delai__autre button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: #111827; color: #fff; font-weight: 800; cursor: pointer; }
+.choix-delai__refus { margin: 8px 0 0; color: #B91C1C; font-weight: 700; }
 .choix-delai__option--choisi { border-color: #F4501E; background: #FFF3EE; }
 </style>

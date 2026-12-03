@@ -326,9 +326,11 @@
                                 </tbody>
                             </table>
                         </div>
-                        <h4 v-if="order.queue_number || order.token"
+                        <h4 v-if="order.ticket_code || order.queue_number || order.token"
                             class="py-2 capitalize text-xl font-bold text-center border-b border-dashed border-gray-400">
-                            <template v-if="order.queue_number">N°{{ order.queue_number }}</template>
+                            <!-- [NUMÉRO CLIENT 2026-12-02] Commande en ligne : le reçu du client porte son ticket, pas notre numéro de file. -->
+                            <template v-if="order.ticket_code">Votre ticket {{ order.ticket_code }}</template>
+                            <template v-else-if="order.queue_number">N°{{ order.queue_number }}</template>
                             <template v-else>{{ $t('label.token') }} #{{ order.token }}</template>
                         </h4>
                         <div v-if="nf525FooterLines.length"
@@ -367,6 +369,7 @@
                             <p class="text-xs">{{ order.order_date }} · {{ order.order_time }}</p>
                             <p v-if="order.operator_name" class="text-[10px] mt-0.5">{{ $t('label.operator') }}: {{ order.operator_name }}</p>
                             <p v-if="order.queue_number" class="text-lg font-bold mt-1">N°{{ order.queue_number }}</p>
+                            <p v-if="order.ticket_code" class="text-sm font-bold">Ticket client {{ order.ticket_code }}</p>
                             <p class="text-[10px] uppercase mt-1">{{ enums.orderTypeEnumArray[order.order_type] }}</p>
                         </div>
 

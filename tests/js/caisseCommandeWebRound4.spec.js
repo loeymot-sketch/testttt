@@ -34,7 +34,9 @@ describe('Facture d\'une commande web', () => {
 
   it('affiche le numéro appelé et l\'heure de retrait dans le gabarit', () => {
     const src = lire('resources/js/components/admin/onlineOrders/OnlineOrderReceiptComponent.vue');
-    expect(src).toMatch(/v-if="order\.queue_number">N°\{\{ order\.queue_number \}\}/);
+    // [2026-12-02] Commande en ligne : le numéro appelé est le ticket « T- » du client ; sinon notre numéro de file.
+    expect(src).toMatch(/v-if="order\.ticket_code">\{\{ order\.ticket_code \}\}/);
+    expect(src).toMatch(/v-else-if="order\.queue_number">N°\{\{ order\.queue_number \}\}/);
     expect(src).toMatch(/order\.order_type === enums\.orderTypeEnum\.DELIVERY \? \$t\('label\.delivery_time'\) : \$t\('label\.pickup_time'\)/);
   });
 });

@@ -18,7 +18,7 @@
                     <tbody>
                         <tr>
                             <td class="text-xs text-left py-0.5 text-heading">{{ $t('button.order') }}
-                                <template v-if="order.queue_number">N°{{ order.queue_number }} · </template>#{{ order.order_serial_no }}
+                                <template v-if="order.ticket_code">{{ order.ticket_code }} · </template><template v-else-if="order.queue_number">N°{{ order.queue_number }} · </template>#{{ order.order_serial_no }}
                             </td>
                         </tr>
                         <tr>

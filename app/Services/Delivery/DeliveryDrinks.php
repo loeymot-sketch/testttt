@@ -85,6 +85,10 @@ final class DeliveryDrinks
         }
         foreach (preg_split('/\R/u', $instruction) ?: [] as $ln) {      // « BOISSON: Hawaï 33cl »
             if (preg_match('/^\s*(?:↳\s*)?boissons?(?:\s+menu)?\s*:\s*(.+?)\s*\.?\s*$/iu', $ln, $m)) { // « BOISSON: X » (caisse), « Boisson menu: X » (site)
+                // « Boisson : pas de glaçons, allergie » n'est pas une canette ; « Coca sans sucre » en reste une.
+                if (preg_match(\App\Services\Hardware\KitchenTicketSymbolicFormatter::CONSIGNE_BOISSON_RE, $m[1]) && ! $this->symbolic->isDrinkItem($m[1])) {
+                    continue;
+                }
                 $add($m[1]);
             }
         }

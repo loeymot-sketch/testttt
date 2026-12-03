@@ -1236,12 +1236,15 @@ export function estDessertSeul(nom) {
     return n !== '' && !/menu|formule/.test(n) && DESSERT_RE.test(n);
 }
 
+/** Ce qui fait d'une ligne une consigne et non une canette. Jumeau PHP CONSIGNE_BOISSON_RE. */
+const CONSIGNE_BOISSON_RE = /allerg|intol|c(?:é|oe|œ)liaq|gluten|\bsans\b|\bpas\b|\bnote\b|\.\s+\S/iu;
+
 /** Nom de la boisson / du dessert d'une ligne qui ne dit QUE cela, sinon null (jumeau PHP boissonEcriteSeule : jamais une consigne). */
 export function boissonEcriteSeule(ligne) {
     const m = LIGNE_BOISSON_RE.exec(String(ligne || ''));
     if (!m) return null;
     const nom = m[1].replace(/^[\s.]+|[\s.]+$/g, '');
-    if (/allerg|\bsans\b|\bpas\b|\bnote\b|\.\s+\S/iu.test(nom) || !(isDrinkName(nom) || estDessertSeul(nom))) return null;
+    if (CONSIGNE_BOISSON_RE.test(nom) || !(isDrinkName(nom) || estDessertSeul(nom))) return null;
     return nom;
 }
 

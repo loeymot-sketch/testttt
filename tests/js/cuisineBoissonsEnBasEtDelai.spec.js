@@ -144,3 +144,21 @@ describe('Suivi caisse — payé / non payé en toutes lettres', () => {
         expect(etat({ source_surface: 'uber_eats', payment_status: paymentStatusEnum.PAID })).toBeNull();
     });
 });
+
+describe('Restes mineurs — consignes de santé et durée hors bornes', () => {
+    it('« intolérance » / « cœliaque » ne descendent jamais avec les boissons', async () => {
+        const { boissonEcriteSeule } = await import('../../resources/js/helpers/kdsSymbolic.js');
+        for (const l of ['Boisson: Eau - intolérance gluten', 'Boisson: café, céliaque']) expect(boissonEcriteSeule(l)).toBeNull();
+        expect(boissonEcriteSeule('Boisson menu: Coca-Cola 33cl')).toBe('Coca-Cola 33cl');
+    });
+
+    it('une durée hors 5-120 est refusée avec un message', async () => {
+        const w = mount(PosChoixDelai, { props: { modelValue: 15, testid: 'delai' }, attachTo: document.body, global: { stubs: { teleport: true } } });
+        await t(w, 'delai-bascule').trigger('click');
+        await t(w, 'delai-autre').setValue('300');
+        await w.find('form').trigger('submit');
+        expect(t(w, 'delai-refus').text()).toContain('Entre 5 et 120');
+        expect(w.emitted('update:modelValue')).toBeUndefined();
+        w.unmount();
+    });
+});

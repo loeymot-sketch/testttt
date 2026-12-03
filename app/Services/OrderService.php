@@ -203,7 +203,11 @@ class OrderService
                 }
                 foreach ($requests as $key => $request) {
                     if (in_array($key, $this->orderFilter)) {
-                        if ($key === 'status') {
+                        // [NUMÉRO CLIENT 2026-12-02] Le champ « n° de commande » accepte aussi le ticket « T-12345 » que le client annonce.
+                        if ($key === 'order_serial_no'
+                            && ($idsTicket = \App\Services\Orders\CustomerTicketCode::idsPourSaisie((string) $request, (int) \Illuminate\Support\Facades\DB::table('orders')->max('id'))) !== null) {
+                            $query->whereIn('id', $idsTicket)->whereIn('source_surface', \App\Services\Orders\CustomerTicketCode::SURFACES);
+                        } elseif ($key === 'status') {
                             $query->where($key, (int) $request);
                         } elseif ($key === 'payment_method') {
                             if ((int) $request > 0) {
