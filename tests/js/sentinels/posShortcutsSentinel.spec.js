@@ -46,7 +46,11 @@ describe('PosComponent shortcuts — Wave X X2 main-page notifications', () => {
     it('mounts the 2 shortcut panels above the products grid (data-testid wrapper)', () => {
         expect(source).toMatch(/data-testid="pos-shortcuts"/);
         expect(source).toMatch(/data-testid="pos-shortcuts-ready"/);
-        expect(source).toMatch(/data-testid="pos-shortcuts-cash"/);
+        // [CAISSE GÈRE TOUT 2026-11-22] Le panneau « à encaisser » est rendu par groupe (borne / téléphone) : les identifiants
+        // de test sont portés par groupesAEncaisser, la borne garde « pos-shortcuts-cash ».
+        expect(source).toMatch(/testid:\s*'pos-shortcuts-cash'/);
+        expect(source).toMatch(/testid:\s*'pos-shortcuts-phone'/);
+        expect(source).toMatch(/:data-testid="g\.testid"/);
     });
 
     it('Q10: always renders both panels (root v-if removed for visible health signal)', () => {
@@ -57,9 +61,9 @@ describe('PosComponent shortcuts — Wave X X2 main-page notifications', () => {
         // forbidden. Empty-state copy + refresh testids must be wired.
         expect(source).not.toMatch(/v-if="readyOrders\.length\s*>\s*0\s*\|\|\s*kioskCashOrders\.length\s*>\s*0"/);
         expect(source).toMatch(/data-testid="pos-shortcuts-ready-empty"/);
-        expect(source).toMatch(/data-testid="pos-shortcuts-cash-empty"/);
+        expect(source).toMatch(/:data-testid="`\$\{g\.testid\}-empty`"/);
         expect(source).toMatch(/data-testid="pos-shortcuts-ready-refresh"/);
-        expect(source).toMatch(/data-testid="pos-shortcuts-cash-refresh"/);
+        expect(source).toMatch(/:data-testid="`\$\{g\.testid\}-refresh`"/);
     });
 
     it('Q10: lastRefresh state is stamped on successful loads', () => {
@@ -75,7 +79,9 @@ describe('PosComponent shortcuts — Wave X X2 main-page notifications', () => {
 
     it('Q10: empty-state copy + 3 refresh-label i18n keys are referenced', () => {
         expect(source).toMatch(/pos_shortcut_ready_empty/);
-        expect(source).toMatch(/pos_shortcut_cash_empty/);
+        // [CAISSE GÈRE TOUT 2026-11-22] Les deux panneaux « à encaisser » portent chacun leur phrase vide (FR, ADR-007), dans
+        // groupesAEncaisser : la clé générique ne disait plus de quel panneau il s'agissait.
+        expect(source).toMatch(/vide:\s*'Aucun client de la borne/);
         expect(source).toMatch(/pos_shortcut_last_refresh_now/);
         expect(source).toMatch(/pos_shortcut_last_refresh_sec/);
         expect(source).toMatch(/pos_shortcut_last_refresh_min/);
@@ -89,8 +95,11 @@ describe('PosComponent shortcuts — Wave X X2 main-page notifications', () => {
 
     it('shows "Voir plus" overflow link when count > 4', () => {
         // Both panels must surface the overflow CTA when their list exceeds 4.
-        expect(source).toMatch(/readyOrders\.length\s*>\s*4/);
-        expect(source).toMatch(/kioskCashOrders\.length\s*>\s*4/);
+        // [CAISSE GÈRE TOUT 2026-11-22] « Prêt à livrer » lit readyOrdersComptoir (sans nos livraisons) ; « à encaisser » est
+        // coupé en deux panneaux (borne / téléphone) rendus par v-for sur groupesAEncaisser — chacun garde son « Voir plus ».
+        expect(source).toMatch(/readyOrdersComptoir\.length\s*>\s*4/);
+        expect(source).toMatch(/g\.liste\.length\s*>\s*4/);
+        expect(source).toMatch(/v-for="g in groupesAEncaisser"/);
         expect(source).toMatch(/pos_shortcut_view_more/);
     });
 
@@ -135,7 +144,11 @@ describe('PosComponent shortcuts — Wave X X2 main-page notifications', () => {
         expect(corps).not.toBeNull();
         expect(corps[0]).not.toMatch(/allowedTypes/);
         expect(corps[0]).not.toMatch(/orderTypeEnum\./);
-        expect(corps[0]).toMatch(/paymentStatusEnum\.REFUNDED/);
+        // [GOAL REMARQUES 2026-10-03 · R-016] Filtre dans estPretAuComptoir() : remboursé exclu, et la seule
+        // exception est la commande du site payée à emporter (panneau « Web payées »).
+        const filtre = source.match(/estPretAuComptoir\(o\)\s*\{[\s\S]+?\n {8}\},/);
+        expect(filtre).not.toBeNull();
+        expect(filtre[0]).toMatch(/paymentStatusEnum\.REFUNDED/);
     });
 
     it('readyOrders is sorted oldest-first (cashier clears the longest-waiting first)', () => {

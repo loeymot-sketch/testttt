@@ -1,5 +1,9 @@
 <template>
-  <div class="kiosk-catalogue" data-testid="kiosk-categories-root">
+  <div
+    class="kiosk-catalogue"
+    :class="{ 'kiosk-catalogue--panier': panierVisible }"
+    data-testid="kiosk-categories-root"
+  >
     <div class="kiosk-catalogue-header">
       <div class="kiosk-catalogue-brand">
         <div class="kiosk-brand-thumb-wrap" aria-hidden="true">
@@ -95,6 +99,7 @@
           class="kiosk-sidebar"
           :aria-label="$t('kiosk.catalog.categories_nav_label')"
           role="navigation"
+          :style="sidebarStyle"
           data-testid="kiosk-categories-sidebar"
         >
           <button type="button"
@@ -134,6 +139,11 @@
               :key="`${selectedCategoryId}-${kioskSandwichSubcolumn || 'sig'}`"
               class="kiosk-product-zone-transition"
             >
+              <!-- [BORNE COMPACTE 2026-11-24] Le nom de la catégorie est déjà écrit dans le bandeau
+                   du haut ET sur la tuile active : ce titre le répétait une troisième fois et
+                   prenait 91 px aux produits. Il reste dans la page pour les lecteurs d'écran
+                   (c'est le h1) ; il n'occupe plus de place. Le compteur « 6 produits » ne dit
+                   rien que l'écran ne montre déjà : toute la catégorie tient à l'écran. -->
               <div class="kiosk-product-zone-header">
                 <h1 class="kiosk-zone-title" data-testid="kiosk-categories-zone-title">{{ selectedCategoryDisplayName }}</h1>
                 <p class="kiosk-zone-subtitle" data-testid="kiosk-categories-zone-count">
@@ -149,7 +159,7 @@
                 <span class="kiosk-item-error-icon" aria-hidden="true">📡</span>
                 <p>{{ $t('kiosk.catalog.item_options_error', { name: itemError }) }}</p>
               </div>
-              <div class="kiosk-product-grid" :class="productGridLayoutClass" role="list">
+              <div class="kiosk-product-grid" :class="productGridLayoutClass" :style="productGridStyle" role="list">
                 <div
                   v-for="product in catalogProducts"
                   :key="product.id"
@@ -168,7 +178,7 @@
                   <div class="kiosk-product-media">
                     <img
                       v-if="product.thumb || product.image"
-                      :src="product.thumb || product.image"
+                      :src="productImageSrc(product)"
                       :alt="''"
                       class="kiosk-product-image"
                       :class="productSizeClass(product)"
@@ -182,6 +192,7 @@
                     <span
                       v-if="getProductBadge(product)"
                       class="kiosk-product-badge"
+                      :class="{ 'kiosk-product-badge--sold-out': isProductUnavailable(product) }"
                       :data-testid="`kiosk-product-badge-${product.id}`"
                     >
                       {{ getProductBadge(product) }}
@@ -203,6 +214,12 @@
 
                   <div class="kiosk-product-copy" :id="`kiosk-product-meta-${product.id}`">
                     <h2 class="kiosk-product-name">{{ sanitizeItemName(product.name) }}</h2>
+                    <!-- Produit en rupture : un mot aimable (ou la raison saisie par l'équipe) sous le nom. -->
+                    <p
+                      v-if="isProductUnavailable(product)"
+                      class="kiosk-product-soldout-note"
+                      :data-testid="`kiosk-product-soldout-note-${product.id}`"
+                    >{{ productUnavailableNote(product) }}</p>
                     <div v-if="productBadges(product).length" class="kiosk-product-flag-row" aria-hidden="false">
                       <KsBadge
                         v-for="b in productBadges(product)"
@@ -237,13 +254,22 @@
       <!-- FoodKing brand V2 (2026-05-10) — Cart bottom-sheet visible direct
            sur la welcome page dès qu'un item est ajouté. Remplace le toast
            d'ajout (owner refuse les notifications). -->
+      <!-- [BORNE COMPACTE 2026-11-24] `show-count` à faux : le nombre d'articles est écrit juste
+           en dessous, dans la barre du bas. Il n'a pas à l'être deux fois à 100 px d'écart. -->
       <KsCartBottomSheet
         :items="cartItems"
+        :catalog="allItems || []"
         :format-price="formatPrice"
+        :show-count="false"
         @increment="incrementCartItem"
         @decrement="decrementCartItem"
       />
 
+      <!-- [BORNE COMPACTE 2026-11-24] UNE SEULE LIGNE de 70 px (118 avant).
+           Panier vide : « 0 article · 0,00 € » ne sert à rien, la ligne du résumé est masquée et
+           il reste Abandonner | Payer. Panier rempli : Abandonner | articles + total | Payer.
+           Le balisage ne change pas (mêmes éléments, mêmes data-testid) : seule la mise en
+           place change, en CSS. -->
       <div
         class="kiosk-bottom-bar"
         role="region"
@@ -319,6 +345,7 @@ import { sanitizeKioskCustomerFacingText } from '../../../helpers/kioskDisplayTe
 // [PHASE-6.4] Analytics — event `menu_viewed` au mount, `category_selected` sur clic.
 import kioskAnalytics from '../../../helpers/kioskAnalytics';
 import { extractAllergenCodes } from '../../../helpers/kioskFilters';
+import { kioskPhotoSrc } from '../../../helpers/kioskMedia';
 import KsAllergenBadge from './ds/KsAllergenBadge.vue';
 import KsBadge from './ds/KsBadge.vue';
 import KsCartBottomSheet from './ds/KsCartBottomSheet.vue';
@@ -404,12 +431,52 @@ export default {
     },
     // [BORNE-UX 2026-07-11] Layout adaptatif : peu de produits → cartes très
     // grandes qui remplissent l'espace (2 tacos = empilés ~80%). Owner.
+    //
+    // [OWNER 2026-08-24] UNE SEULE COLONNE, TOUTES CATÉGORIES CONFONDUES.
+    // Le propriétaire : « je voulais toujours les produits prennent la taille
+    // complète de la borne […] pas juste des petits produits ». Les deux colonnes
+    // donnaient des cartes de 370 px sur un écran de 1080 (un tiers de la largeur),
+    // et un nombre IMPAIR de produits laissait un trou : mesuré à 3 tacos, la
+    // grille affichait 2 + 1 avec une case vide et ~40 % de l'écran blanc dessous.
+    // Chaque produit occupe désormais toute la largeur ; seule la HAUTEUR varie
+    // selon le nombre, pour que 3 produits remplissent l'écran sans qu'une
+    // catégorie de 15 boissons devienne 15 écrans de défilement.
+    // [OWNER 2026-08-25] « ça affiche selon le nombre d'article, TOUS les produits, pas que 3 ».
+    // La hauteur n'est plus choisie par paliers : elle est CALCULÉE à partir du nombre
+    // d'articles (cf. --kiosk-produits, posé par productGridStyle) pour que la catégorie
+    // entière tienne dans l'écran, sans défilement, qu'elle contienne 2 bols ou 15 boissons.
+    //
+    // Au-delà de 3 produits, la carte bascule en HORIZONTAL (photo à gauche). Ce n'est pas
+    // une préférence : à 6 produits la carte ne fait plus que ~245 px de haut, et une photo
+    // EMPILÉE au-dessus du texte ne laisse alors de place ni à l'une ni à l'autre. Couchée,
+    // la photo garde toute la hauteur de la carte et le texte toute la largeur restante.
     productGridLayoutClass() {
       const n = this.catalogProducts.length;
       if (n <= 1) return 'kiosk-product-grid--solo';
       if (n === 2) return 'kiosk-product-grid--duo';
-      if (n <= 4) return 'kiosk-product-grid--quad';
-      return '';
+      if (n === 3) return 'kiosk-product-grid--trio';
+      if (n <= 9) return 'kiosk-product-grid--dense';
+      // Au-delà de 9, la carte passe sous ~140 px : le nom, les pastilles de régime,
+      // la description ET le prix ne tiennent plus ensemble. Mesuré sur les 15 boissons :
+      // c'est le PRIX qui passait sous le bord et disparaissait. Un produit sans prix
+      // affiché sur une borne n'est pas acceptable — on allège le reste, jamais le prix.
+      return ['kiosk-product-grid--dense', 'kiosk-product-grid--minimal'];
+    },
+    /** Expose le nombre d'articles au CSS — c'est lui qui divise la hauteur disponible. */
+    productGridStyle() {
+      return { '--kiosk-produits': String(Math.max(1, this.catalogProducts.length)) };
+    },
+    /**
+     * [BORNE COMPACTE 2026-11-24] Nombre de catégories, exposé au CSS comme le nombre d'articles
+     * ci-dessus : la photo d'une tuile garde la taille voulue par le propriétaire tant que toutes
+     * les catégories tiennent à l'écran, et ne rétrécit que du strict nécessaire sinon.
+     */
+    sidebarStyle() {
+      return { '--kiosk-categories': String(Math.max(1, (this.sidebarCategories || []).length)) };
+    },
+    /** La bande « Votre commande » est affichée — même condition que KsCartBottomSheet. */
+    panierVisible() {
+      return Array.isArray(this.cartItems) && this.cartItems.length > 0;
     },
     customerAllergenCodes() {
       // Alimenté par scan loyalty — sinon vide. Lu depuis le store kioskSettings.
@@ -457,10 +524,39 @@ export default {
     // [BORNE-UX 2026-07-11 #3] Variantes de taille : la grande (L/XL) est rendue
     // ~30 % plus grande que la petite (M/S) pour que la différence saute aux yeux
     // (ex Tacos M vs Tacos L). Détection par suffixe de taille du nom produit.
+    /**
+     * [OWNER 2026-08-24] Un CRAN PAR TAILLE, pas deux paliers pour quatre tailles.
+     *
+     * Jusqu'ici `--size-l` couvrait L, XL ET XXL : mesuré sur la borne (1080×1920),
+     * l'image du Tacos L et celle du Tacos XL faisaient toutes deux 366×355 px —
+     * strictement identiques. Le client voyait donc « L = XL » alors que le XL est
+     * le plus grand, et payait 2 € de plus sans rien voir de différent.
+     * Le propriétaire : « entre le M le L et le XL ça doit être visiblement […]
+     * avec l'œil on fera la différence entre les tailles ».
+     *
+     * `maxi` / `grande` / `large` restent volontairement au cran L : ce sont des
+     * libellés flous (une « grande frite » n'est pas un XL), et les promouvoir
+     * changerait des produits que personne n'a demandé de toucher.
+     */
+    /**
+     * [OWNER 2026-10-28] Photo pleine carte : la vignette d'une photo téléversée depuis l'admin n'a que 168×180 px
+     * (recadrée au centre) — étirée sur 760 px elle est floue et rognée. Pour ces photos-là (conversion Spatie sous
+     * /storage/…/conversions/), on prend l'aperçu de 600 px. Un produit sans photo téléversée garde sa vignette :
+     * son « preview » est alors l'image générique du serveur, jamais à afficher.
+     */
+    productImageSrc(product) {
+      return kioskPhotoSrc(product) || undefined;
+    },
     productSizeClass(product) {
       const name = String(product?.name || '').trim().toLowerCase();
       const last = name.split(/\s+/).pop();
-      if (last === 'l' || last === 'xl' || last === 'xxl' || /\b(grande?|large|maxi)$/.test(name)) {
+      if (last === 'xxl') {
+        return 'kiosk-product-image--size-xxl';
+      }
+      if (last === 'xl') {
+        return 'kiosk-product-image--size-xl';
+      }
+      if (last === 'l' || /\b(grande?|large|maxi)$/.test(name)) {
         return 'kiosk-product-image--size-l';
       }
       if (last === 'm' || last === 's' || /\b(petite?|moyen(?:ne)?|small)$/.test(name)) {
@@ -496,9 +592,32 @@ export default {
     productFilteredOutTooltip(product) {
       if (this.isProductCatalogAllowed(product)) return '';
       if (this.isProductUnavailable(product)) {
-        return product.unavailable_reason || this.$t('pos.item_86_d') || 'Épuisé';
+        return `${this.soldOutBadgeLabel()} — ${this.productUnavailableNote(product)}`;
       }
       return '';
+    },
+    /** Pastille d'un produit en rupture (clé propre à la borne : `pos.item_86_d` reste celle de la caisse). */
+    soldOutBadgeLabel() {
+      return this.$t('kiosk.catalog.sold_out_badge') || 'Victime de son succès';
+    },
+    /**
+     * Raison SAISIE par l'équipe, si elle existe. L'API envoie `availability_reason`
+     * (SimpleItemResource) — l'écran lisait `unavailable_reason`, jamais servi : une raison
+     * tapée par l'équipe ne s'affichait donc jamais. Les codes techniques du serveur
+     * (`stock_rupture`, `catalog_inactive`…) ne sont pas un texte pour le client : écartés.
+     */
+    staffUnavailableReason(product) {
+      const raw = product?.availability_reason ?? product?.unavailable_reason;
+      if (typeof raw !== 'string') return '';
+      const reason = raw.replace(/\s+/g, ' ').trim();
+      if (!reason || /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/.test(reason)) return '';
+      return reason.length > 70 ? `${reason.slice(0, 69).trimEnd()}…` : reason;
+    },
+    /** Ligne sous le nom d'un produit en rupture : la raison de l'équipe, sinon « De retour très vite ». */
+    productUnavailableNote(product) {
+      return this.staffUnavailableReason(product)
+        || this.$t('kiosk.catalog.sold_out_soon')
+        || 'De retour très vite';
     },
     onProductCardActivate(product, evt) {
       // [REPLAN_8 2026-08-24] `.prevent` sur `keydown.space` déplace l'activation du keyup natif
@@ -528,6 +647,13 @@ export default {
     // approprié ici (on n'a rien scanné), on reste silencieux et on laisse
     // `KioskLoyaltyComponent` émettre ses events propres.
     openMyAccount() {
+      // [FINITION 2026-11-04] Panier vide : la route fidélité est gardée par `requireCart`, le client
+      // atterrissait sur « Votre panier est vide » sans comprendre pourquoi. On le garde au catalogue et
+      // on lui dit où se fera l'identification (au panier, « Avez-vous une carte fidélité ? »).
+      if (this.$store.getters['kioskCart/isEmpty']) {
+        this.showToast(this.$t('kiosk.catalog.my_account_empty_cart'), 'info', 4000);
+        return;
+      }
       try {
         this.$router.push({ name: 'kiosk.loyalty' });
       } catch (_) { /* navigation garde indisponible (tests) → no-op */ }
@@ -796,7 +922,7 @@ export default {
     },
 
     getProductBadge(product) {
-      if (this.isProductUnavailable(product)) return this.$t('pos.item_86_d') || 'Épuisé';
+      if (this.isProductUnavailable(product)) return this.soldOutBadgeLabel();
       if (product.is_featured == 5) return this.$t('kiosk.catalog.badge_new');
       if (this.hasOptions(product)) return this.$t('kiosk.catalog.badge_customize');
       return '';
@@ -839,6 +965,53 @@ export default {
   transform: none;
 }
 
+/* Pastille « Victime de son succès » : texte long. Elle ne dépasse jamais la carte —
+   largeur bornée, passage à la ligne autorisé, plus d'inclinaison (un texte de trois
+   mots penché sortait du coin de la photo). Double classe : passe après le thème. */
+.kiosk-product-badge.kiosk-product-badge--sold-out {
+  inset-inline-start: 10px;
+  max-width: calc(100% - 20px);
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transform: none;
+  z-index: 1;
+}
+/* Carte couchée (4 produits et plus) : la photo n'est plus positionnée, la pastille
+   s'ancre à la carte — on la borne à la largeur de la photo. */
+.kiosk-product-grid--dense .kiosk-product-badge.kiosk-product-badge--sold-out {
+  max-width: min(46%, 220px);
+}
+.kiosk-product-soldout-note {
+  margin: 6px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--kiosk-text, #1A1410);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* 10 produits et plus : il ne reste que le nom et le prix sur une ligne — pas la place
+   d'une phrase de plus ; la pastille suffit. */
+.kiosk-product-grid--minimal .kiosk-product-soldout-note {
+  display: none;
+}
+/* Carte minimale (96 px de haut) : pastille remontée et un peu plus petite, pour rester
+   au-dessus du nom sans le toucher. */
+.kiosk-product-grid--minimal .kiosk-product-badge.kiosk-product-badge--sold-out {
+  top: 5px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
 .kiosk-product-flag-row {
   display: flex;
   flex-wrap: wrap;
@@ -854,10 +1027,22 @@ export default {
   background: var(--kiosk-page-bg, var(--kiosk-bg));
   overflow: hidden;
   position: relative;
+  /* [BORNE COMPACTE 2026-11-24] Les trois hauteurs fixes de l'écran, nommées UNE fois : la
+     grille des produits et la colonne des catégories en déduisent la place qui leur reste.
+     --kiosk-bottom-bar-h est aussi lue par KsCartBottomSheet pour se poser sur la barre. */
+  --kiosk-header-h: 96px;
+  --kiosk-bottom-bar-h: 70px;
+  --kiosk-strip-h: 0px;
+}
+
+/* Un article au panier : la bande « Votre commande » (144 px mesurés, pastille masquée)
+   s'ajoute au-dessus de la barre. Tout ce qui se calcule sur la hauteur disponible la retranche. */
+.kiosk-catalogue--panier {
+  --kiosk-strip-h: 144px;
 }
 
 .kiosk-catalogue-header {
-  height: 96px;
+  height: var(--kiosk-header-h, 96px);
   padding-block: 0;
   padding-inline: 24px 30px;
   display: flex;
@@ -1053,7 +1238,30 @@ export default {
 .kiosk-sidebar {
   background: var(--kiosk-surface);
   border-inline-end: 1px solid var(--kiosk-border);
-  padding: 10px 8px 128px;
+  /* [BORNE COMPACTE 2026-11-24] TOUTES les catégories à l'écran, sans défilement.
+     Mesuré à 1080×1920 : 207 px par tuile, donc 8 catégories visibles sur 10 — Desserts et
+     Boissons étaient sous le bord, sans rien pour dire qu'il fallait faire défiler.
+     On reprend ce qui a été fait pour les produits : la hauteur se CALCULE sur le nombre.
+     La photo garde la taille demandée par le propriétaire le 2026-07-11 (clamp 104–132 px)
+     tant que tout tient ; ce sont d'abord les BLANCS de la tuile qui ont été resserrés
+     (marges 18/16 → 8, intervalle 12 → 6, écart entre tuiles 14 → 8). Elle ne rétrécit que
+     du strict nécessaire ensuite, et jamais sous 96 px : au-delà, la colonne défile. */
+  --kiosk-cat-pad: 8px;
+  --kiosk-cat-gap: 6px;
+  --kiosk-cat-marge: 8px;
+  --kiosk-cat-nom: calc(clamp(16px, 1.5vw, 20px) * 1.12);
+  /* Une tuile sans sa photo : 2 bordures + 2 marges intérieures + le nom + l'intervalle + l'écart. */
+  --kiosk-cat-hors-photo: calc(4px + 2 * var(--kiosk-cat-pad) + var(--kiosk-cat-nom) + var(--kiosk-cat-gap) + var(--kiosk-cat-marge));
+  /* Place libre : l'écran moins le bandeau, la marge haute (10 px), la barre du bas, la bande du
+     panier, et 6 px de garde pour les arrondis de sous-pixels. */
+  --kiosk-cat-dispo: calc(100vh - var(--kiosk-header-h) - 10px - var(--kiosk-bottom-bar-h) - var(--kiosk-strip-h) - 6px);
+  --kiosk-cat-photo: clamp(
+    96px,
+    calc(var(--kiosk-cat-dispo) / var(--kiosk-categories, 10) - var(--kiosk-cat-hors-photo)),
+    clamp(104px, 11vw, 132px)
+  );
+  /* Réserve du bas : la barre, la bande du panier, 4 px (la dernière tuile apporte déjà ses 8 px). */
+  padding: 10px 8px calc(var(--kiosk-bottom-bar-h) + var(--kiosk-strip-h) + 4px);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
@@ -1076,10 +1284,10 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 18px 12px 16px;
-  margin-bottom: 14px;
-  border-radius: 24px;
+  gap: var(--kiosk-cat-gap, 6px);
+  padding: var(--kiosk-cat-pad, 8px) 10px;
+  margin-bottom: var(--kiosk-cat-marge, 8px);
+  border-radius: 22px;
   cursor: pointer;
   transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
@@ -1096,9 +1304,12 @@ export default {
 }
 
 .kiosk-sidebar-thumb-wrap {
-  /* [BORNE-UX 2026-07-11] Miniature catégorie agrandie (~74→120px). */
-  width: clamp(104px, 11vw, 132px);
-  height: clamp(104px, 11vw, 132px);
+  /* [BORNE-UX 2026-07-11] Miniature catégorie agrandie (~74→120px).
+     [BORNE COMPACTE 2026-11-24] Même taille tant que toutes les catégories tiennent ; sinon la
+     taille calculée dans .kiosk-sidebar (--kiosk-cat-photo), bornée entre 96 px et cette taille. */
+  width: var(--kiosk-cat-photo, clamp(104px, 11vw, 132px));
+  height: var(--kiosk-cat-photo, clamp(104px, 11vw, 132px));
+  flex-shrink: 0;
   border-radius: 50%;
   overflow: hidden;
   background: var(--kiosk-product-media-bg, var(--kiosk-surface-alt));
@@ -1129,7 +1340,7 @@ export default {
   color: var(--kiosk-text);
   text-align: center;
   text-transform: uppercase;
-  min-height: 24px;
+  min-height: var(--kiosk-cat-nom, 20px);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1144,17 +1355,12 @@ export default {
 .kiosk-product-zone {
   background: transparent;
   overflow-y: auto;
-  padding: 22px 28px 142px;
+  /* [BORNE COMPACTE 2026-11-24] Le premier produit s'aligne sur la première catégorie (10 px
+     sous le bandeau, 22 avant), et la réserve du bas suit la barre (70 px) et la bande du
+     panier (144 px quand elle est là) au lieu de deux constantes — 142 et 300 px — écrites
+     pour l'ancienne barre de 118 px. */
+  padding: 10px 28px calc(var(--kiosk-bottom-bar-h) + var(--kiosk-strip-h) + 10px);
   scrollbar-width: none;
-}
-
-/* FoodKing brand V3 (2026-05-10) — sheet horizontal compact ~150px.
-   Padding total = 150 (sheet) + 118 (bar) + 32 (clearance) ≈ 300px. */
-.kiosk-catalogue:has([data-testid="kiosk-cart-bottom-sheet"]) .kiosk-product-zone {
-  padding-bottom: 300px;
-}
-.kiosk-catalogue:has([data-testid="kiosk-cart-bottom-sheet"]) .kiosk-sidebar {
-  padding-bottom: 300px;
 }
 
 .kiosk-product-zone::-webkit-scrollbar { display: none; }
@@ -1178,8 +1384,20 @@ export default {
   opacity: 0;
 }
 
+/* [BORNE COMPACTE 2026-11-24] Titre de zone : présent pour les lecteurs d'écran, sans place à
+   l'écran (cf. commentaire du gabarit). Le compteur, lui, est retiré de l'affichage ET de la
+   lecture : la liste des produits annonce déjà son nombre d'éléments. */
 .kiosk-product-zone-header {
-  padding: 2px 4px 18px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .kiosk-zone-title {
@@ -1199,45 +1417,143 @@ export default {
 }
 
 .kiosk-zone-subtitle {
+  display: none;
   margin: 4px 0 0;
   font-size: 14px;
   color: var(--kiosk-text-mute);
 }
 
+/* [OWNER 2026-08-24] Une seule colonne, quelle que soit la catégorie : chaque
+   produit occupe TOUTE la largeur de la borne. Les 2 colonnes rendaient des
+   cartes de 370 px sur 1080 et laissaient une case vide dès que le nombre de
+   produits était impair. */
 .kiosk-product-grid {
+  /* [OWNER 2026-08-25] Nombre d'articles de la catégorie, posé par productGridStyle.
+     Le 3 n'est qu'un repli si le style inline manque (test unitaire, rendu partiel). */
+  --kiosk-produits: 3;
+  /* Hauteur utile entre le haut de la grille et la barre du panier — MESURÉE sur la
+     borne (1592 px sur 1920), pas estimée. On garde 1 % de marge : à 82,9 vh pile,
+     l'arrondi des sous-pixels faisait dépasser la dernière carte de 2 px, et le
+     dernier produit disparaissait sous la barre du panier.
+     [BORNE COMPACTE 2026-11-24] Le titre de zone (91 px) et la ligne « 0 article » de la
+     barre (48 px) ne prennent plus de place : la hauteur utile passe de 1574 à 1734 px sur
+     1920, rendue aux cartes. Elle se déduit maintenant des hauteurs réelles (bandeau, barre,
+     bande du panier, 10 px de marge haute + 10 px de garde) — donc elle RÉTRÉCIT quand la
+     bande du panier apparaît, et la dernière carte ne passe plus dessous (mesuré avant :
+     6e sandwich recouvert). Le `max` garde 82vh en plancher : sur une borne en paysage
+     (1280×800) le calcul donnerait des cartes plus petites qu'avant, ce qu'on refuse. */
+  --kiosk-zone: max(
+    82vh,
+    calc(100vh - var(--kiosk-header-h, 96px) - var(--kiosk-bottom-bar-h, 70px) - var(--kiosk-strip-h, 0px) - 20px)
+  );
+  /* L'espacement se resserre quand les produits se multiplient : à 15 boissons,
+     14 intervalles de 24 px mangeraient 336 px, soit un cinquième de l'écran. */
+  --kiosk-gap: max(10px, calc(24px - (var(--kiosk-produits) - 3) * 1.5px));
+
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
-}
-
-/* [BORNE-UX 2026-07-11] Layout adaptatif : occuper le MAXIMUM d'espace selon le
-   nombre de produits, sans déborder de la zone allouée (owner). */
-.kiosk-product-grid--solo {
   grid-template-columns: minmax(0, 1fr);
+  gap: var(--kiosk-gap);
 }
-.kiosk-product-grid--solo .kiosk-product-card { min-height: min(74vh, 760px); }
-.kiosk-product-grid--solo .kiosk-product-media { height: min(56vh, 580px); }
 
-/* 2 produits (ex Tacos M/L) : empilés haut/bas, très grands (~80% de la zone). */
-.kiosk-product-grid--duo {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 28px;
+/* [OWNER 2026-08-25] LA HAUTEUR SE CALCULE, ELLE NE SE CHOISIT PLUS PAR PALIERS.
+   Le propriétaire : « ça affiche selon le nombre d'article, TOUS les produits, pas
+   que 3 ». Les paliers fixes de la veille laissaient 3 produits à l'écran quelle que
+   soit la catégorie — donc Sandwichs (5), Burgers (6), Frites (6) et Boissons (15)
+   obligeaient à faire défiler pour découvrir la carte.
+   Une seule formule : la hauteur utile MOINS les intervalles, divisée par le nombre
+   d'articles. Une catégorie entière tient toujours dans l'écran. */
+/* 1 à 3 produits : carte VERTICALE, grande photo au-dessus du texte. */
+.kiosk-product-grid--solo .kiosk-product-media,
+.kiosk-product-grid--duo .kiosk-product-media,
+.kiosk-product-grid--trio .kiosk-product-media { height: 64%; }
+
+/* 4 produits et plus : la photo passe À GAUCHE.
+   Ce n'est pas un goût : à 6 produits la carte tombe à ~245 px de haut, et une photo
+   EMPILÉE au-dessus du texte ne laisse alors de place ni à la photo ni au texte.
+   Couchée, elle garde toute la hauteur de la carte, et le texte toute la largeur. */
+.kiosk-product-grid--dense .kiosk-product-card {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 24px);
+  padding: 12px 96px 12px 14px;   /* la marge droite réserve la place du bouton + */
 }
-.kiosk-product-grid--duo .kiosk-product-card { min-height: min(41vh, 470px); }
-.kiosk-product-grid--duo .kiosk-product-media { height: min(30vh, 360px); }
+.kiosk-product-grid--dense .kiosk-product-media {
+  flex: 0 0 auto;
+  /* La photo produit est en 3:2. Dans une colonne à largeur fixe elle se retrouve
+     bridée par la LARGEUR et flotte au milieu du vide : mesuré, 160 px de photo dans
+     une carte de 298. On donne donc à la boîte le rapport de la photo et on la laisse
+     prendre toute la hauteur — c'est la hauteur qui commande, la largeur suit. */
+  height: 86%;
+  width: auto;
+  aspect-ratio: 3 / 2;
+  max-width: 46%;
+  border-radius: 22px;
+  /* Rendue NON positionnée pour que le bouton + s'ancre à la CARTE : ancré à la photo,
+     il se posait en plein milieu du visuel. */
+  position: static;
+}
+.kiosk-product-grid--dense .kiosk-product-copy {
+  flex: 1 1 auto;
+  min-width: 0;                    /* sans quoi un nom long pousse la carte hors écran */
+}
+/* 10 produits et plus : on n'affiche plus que ce qui sert à CHOISIR — le nom et le
+   prix. Les pastilles de régime, les allergènes et la description sont masqués : à
+   96 px de haut ils poussaient le prix hors de la carte, et `overflow: hidden` le
+   coupait net. Le détail reste accessible en ouvrant le produit. */
+.kiosk-product-grid--minimal .kiosk-product-flag-row,
+.kiosk-product-grid--minimal .kiosk-product-desc,
+.kiosk-product-grid--minimal .ks-allergen-badge {
+  display: none;
+}
+.kiosk-product-grid--minimal .kiosk-product-copy {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+}
+.kiosk-product-grid--minimal .kiosk-product-name {
+  margin: 0;
+}
 
-/* 3-4 produits : 2 colonnes mais cartes agrandies. */
-.kiosk-product-grid--quad .kiosk-product-card { min-height: min(44vh, 470px); }
-.kiosk-product-grid--quad .kiosk-product-media { height: min(30vh, 320px); }
+/* Le bouton + était ancré à la PHOTO : couché, il se serait posé au milieu du texte.
+   On l'ancre à la carte, centré sur le bord droit — même geste, même cible tactile. */
+.kiosk-product-grid--dense .kiosk-product-add {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 18px;
+  transform: translateY(-50%);
+  bottom: auto;
+}
 
-/* [BORNE-UX 2026-07-11 #3] Différence de taille visible entre variantes :
-   l'image L est ~30 % plus grande que la M (owner). */
-.kiosk-product-image--size-l { transform: scale(1.18); }
-.kiosk-product-image--size-m { transform: scale(0.9); }
+/* [BORNE-UX 2026-07-11 #3] Différence de taille visible entre variantes.
+   [OWNER 2026-08-24] Quatre crans au lieu de deux : le L et le XL partageaient
+   `--size-l` et sortaient au pixel près à la même taille (366×355 mesurés sur
+   les deux). Les valeurs restent SOUS 1 : l'image occupe déjà 94 % de sa boîte,
+   et la carte est en `overflow: hidden` — au-delà, le tacos serait rogné.
+   L'écart entre deux crans consécutifs est d'environ +15 %, visible à l'œil. */
+/* [OWNER 2026-10-28] PHOTO PLEINE CARTE ET TAILLES. Avant : le grand format restait à 98 %, le petit se réduisait à 72 % dans
+   un cadre gris — la taille se voyait en RÉDUISANT la photo. Maintenant la photo remplit toujours sa carte, et la taille se
+   voit en ZOOMANT le produit dans le cadre : M = plein cadre, L, XL, XXL de plus en plus gros (le bord du décor est rogné,
+   le produit reste au centre). Même écart visible entre tailles, plus aucun produit rapetissé. */
+.kiosk-product-image--size-xxl { transform: scale(1.38); }
+.kiosk-product-image--size-xl  { transform: scale(1.25); }
+.kiosk-product-image--size-l   { transform: scale(1.12); }
+.kiosk-product-image--size-m   { transform: scale(1); }
 
 .kiosk-product-card {
   position: relative;
-  min-height: 392px;
+  /* [OWNER 2026-08-25] La hauteur se CALCULE sur le nombre d'articles pour que la
+     catégorie entière tienne dans l'écran : hauteur utile − intervalles, divisé par le
+     nombre de produits. Les 392 px fixes d'avant laissaient 3 produits visibles quelle
+     que soit la catégorie — donc 15 boissons demandaient cinq écrans de défilement. */
+  /* HAUTEUR FERME, pas un plancher : `min-height` laissait le contenu repousser la
+     carte (mesuré : 602 px pour une cible de 514), et trois produits débordaient de
+     l'écran. Une hauteur explicite permet aussi aux enfants en % de se résoudre. */
+  height: calc(
+    (var(--kiosk-zone, 82vh) - (var(--kiosk-produits, 3) - 1) * var(--kiosk-gap, 24px))
+    / var(--kiosk-produits, 3)
+  );
+  min-height: 0;
   padding: 16px 18px 18px;
   border-radius: 30px;
   border: 1.5px solid var(--kiosk-border);
@@ -1373,28 +1689,57 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 
+/* [BORNE COMPACTE 2026-11-24] Barre du bas sur UNE ligne (cf. commentaire du gabarit).
+   `.kiosk-bottom-actions` s'efface (display: contents) pour que ses deux boutons se rangent
+   dans la même grille que le résumé, sans toucher au balisage. */
 .kiosk-bottom-bar {
   position: absolute;
   inset-inline: 0;
   bottom: 0;
-  height: 118px;
+  height: var(--kiosk-bottom-bar-h, 70px);
   display: grid;
-  grid-template-rows: 48px 70px;
+  grid-template-rows: 100%;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   background: var(--kiosk-surface);
   border-top: 1px solid var(--kiosk-border);
   box-shadow: var(--kiosk-shadow-sticky);
   z-index: 20;
 }
 
+/* Panier vide : rien à résumer. */
 .kiosk-bottom-summary {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  border-bottom: 1px solid var(--kiosk-border);
+  display: none;
+  grid-row: 1;
+  grid-column: 2;
+  grid-template-columns: auto auto;
 }
 
 .kiosk-bottom-actions {
+  display: contents;
+}
+
+.kiosk-bottom-abandon {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.kiosk-bottom-pay {
+  grid-row: 1;
+  grid-column: -2 / -1;
+}
+
+/* Panier rempli : Abandonner | articles + total | Payer. */
+.kiosk-catalogue--panier .kiosk-bottom-bar {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.kiosk-catalogue--panier .kiosk-bottom-summary {
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
+}
+
+.kiosk-bottom-cart {
+  padding: 0 22px;
+  white-space: nowrap;
 }
 
 .kiosk-bottom-abandon,
@@ -1701,6 +2046,122 @@ export default {
   background: var(--kiosk-bold-text-tertiary, #9C8C7E);
   box-shadow: none;
 }
+
+/* =============================================================================
+   [OWNER 2026-09-30] Coque SOMBRE du catalogue borne.
+   Demande : « la page toute blanche fait bizarre — la page ou la barre latérale
+   en noir, ça donne plus de classe ». On assombrit la COQUE (fond de page,
+   bandeau, barre latérale, barre du bas) et on garde les cartes produit
+   blanches : le texte reste lisible, et les visuels déjà composés sur le décor
+   Le Cayenne (sandwichs, burgers, tacos, galettes + 18 détourés recomposés ce
+   jour) ressortent sur la carte claire exactement comme avant. Ce n'est PAS le
+   mode « dark » (désactivé par mandat, tokens-bold.css) : aucune variable
+   globale --kiosk-* n'est touchée, uniquement des surfaces de CE composant.
+   Les palettes : noir #141414/#1A1A1A/#242424, bordures #2E2E2E, texte blanc.
+   ============================================================================= */
+.kiosk-catalogue {
+  background: #141414;
+}
+.kiosk-catalogue-header {
+  background: #1A1A1A;
+  border-bottom: 1px solid #2E2E2E;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.kiosk-brand-thumb-wrap {
+  background: #FFFFFF;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+.kiosk-breadcrumb-muted { color: #B8B8B8; }
+.kiosk-breadcrumb-current { color: #FFFFFF; }
+
+.kiosk-sidebar {
+  background: #1A1A1A;
+  border-inline-end: 1px solid #2E2E2E;
+}
+.kiosk-sidebar-item {
+  background: #242424;
+  border-color: #333333;
+}
+.kiosk-sidebar-item:active {
+  background: #2C2C2C;
+}
+.kiosk-sidebar-name {
+  color: #FFFFFF;
+}
+.kiosk-sidebar-thumb-wrap {
+  background: #FFFFFF;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+.kiosk-zone-title { color: #FFFFFF; }
+.kiosk-zone-subtitle { color: #B8B8B8; }
+.kiosk-catalogue-loading,
+.kiosk-catalogue-empty { color: #B8B8B8; }
+
+.kiosk-bottom-bar {
+  background: #1A1A1A;
+  border-top: 1px solid #2E2E2E;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+}
+.kiosk-bottom-cart {
+  background: #242424;
+  color: #FFFFFF;
+  border: 1px solid #333333;
+}
+.kiosk-bottom-cart:not(:disabled):hover {
+  background: #2C2C2C;
+  border-color: #FFFFFF;
+}
+.kiosk-bottom-total {
+  background: rgba(244, 80, 30, 0.14);
+}
+.kiosk-bottom-abandon {
+  color: #E6E6E6;
+  border: 2px solid #4A4A4A;
+}
+.kiosk-bottom-abandon:hover {
+  background: #FFFFFF;
+  color: #1A1A1A;
+}
+.kiosk-bottom-pay:disabled {
+  background: #3A3A3A;
+  color: #8A8A8A;
+}
+
+
+/* [OWNER 2026-10-28] PHOTOS PLEINE CARTE.
+   « Mets-les au max, plein page, au lieu de les encadrer sur fond noir et en petit — en respectant la taille de
+   chaque produit. » Les visuels sont des photos sur le décor Le Cayenne : encadrées à 94 % dans une boîte grise, elles
+   flottaient en petit avec des marges. Maintenant la photo va BORD À BORD de la carte (aucune marge, aucun cadre) et
+   remplit sa zone en `cover` (jamais déformée). Les produits à TAILLES (Tacos M / L / XL…) gardent leurs crans — la taille
+   se voit en zoomant le produit dans le cadre — et les détourés (boissons) restent en `contain` pour ne pas être rognés,
+   mais sur toute la hauteur de leur ligne. */
+.kiosk-product-card { padding: 0 0 18px; }
+.kiosk-product-media {
+  width: 100%;
+  border-radius: 28px 28px 0 0;
+  overflow: hidden;
+  background: transparent;
+}
+.kiosk-product-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 58%;
+  filter: none;
+}
+[class*='kiosk-product-image--size-'] { transform-origin: center 62%; }
+.kiosk-product-copy { margin-top: 16px; padding-inline: 18px; }
+.kiosk-product-grid--solo .kiosk-product-media,
+.kiosk-product-grid--duo .kiosk-product-media { height: 70%; }
+.kiosk-product-grid--dense .kiosk-product-card { padding: 0 96px 0 0; }
+.kiosk-product-grid--dense .kiosk-product-media {
+  height: 100%;
+  max-width: 54%;   /* 3:2 pleine hauteur ; au-delà le texte n'a plus de place, en deçà la photo est rognée sur les côtés */
+  border-radius: 28px 0 0 28px;
+}
+.kiosk-product-grid--dense .kiosk-product-copy { margin-top: 0; padding: 12px 0; }
+.kiosk-product-grid--minimal .kiosk-product-image { object-fit: contain; }
 
 /* Reduced motion guard */
 [data-kiosk-reduced-motion='true'] .kiosk-product-card,

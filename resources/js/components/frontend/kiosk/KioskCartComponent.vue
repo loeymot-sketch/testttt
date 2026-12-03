@@ -82,8 +82,14 @@
     </div>
 
     <!-- [GAP-22-1] Sélecteur Sur place / À emporter — inspiré Splash -->
+    <!-- [BORNE COMPACTE 2026-11-24] Tant que « Sur place » est fermé, ce sélecteur n'a qu'UN choix,
+         déjà coché : 102 px pour un bouton qui ne change rien. Il est masqué (v-show : il reste
+         dans la page) dans ce seul cas. Dès qu'il y a deux choix, ou que le type de commande
+         n'est pas « À emporter » (rien de choisi, panier restauré), il s'affiche comme avant —
+         c'est alors le seul endroit où le client peut le fixer. Le type envoyé ne change pas. -->
     <div
       v-if="cartCount > 0"
+      v-show="orderTypeChoiceNeeded"
       class="kiosk-order-type-bar"
       role="radiogroup"
       :aria-label="$t('kiosk.order_type_label')"
@@ -134,7 +140,7 @@
         >
           <!-- Image -->
           <div class="kiosk-cart-item-img" aria-hidden="true">
-            <img loading="lazy" decoding="async" v-if="item.image" :src="item.image" :alt="''" />
+            <img loading="lazy" decoding="async" v-if="cartLineImage(item)" :src="cartLineImage(item)" :alt="''" />
             <span v-else class="kiosk-cart-item-emoji">🍽️</span>
           </div>
 
@@ -142,7 +148,11 @@
           <div class="kiosk-cart-item-info">
             <div class="kiosk-cart-item-name-row">
               <h3 class="kiosk-cart-item-name" :data-testid="`kiosk-cart-item-name-${idx}`">{{ displayCartItemName(item) }}</h3>
-              <!-- Edit: retire l'article et rouvre le wizard pour le même produit -->
+              <!-- [OWNER 2026-08-25] Rouvre le produit sur SON RÉCAP, d'où chaque ligne
+                   peut être modifiée séparément. La ligne du panier n'est jamais
+                   supprimée : elle est remplacée à la validation, restaurée à l'abandon.
+                   Le libellé est écrit, et la cible fait 44 px : un crayon gris de 16 px
+                   dans un cercle de 34 px ne se voit pas et se rate au doigt. -->
               <button type="button"
                 v-if="item.item_id"
                 class="kiosk-cart-edit-btn"
@@ -153,6 +163,7 @@
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path d="M11.333 2a1.885 1.885 0 0 1 2.667 2.667L5.333 13.333 2 14l.667-3.333L11.333 2Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
+                <span class="kiosk-cart-edit-label">{{ $t('kiosk.wizard.summary.edit') }}</span>
               </button>
             </div>
             <!-- [GAP-22-2] Afficher les sélections wizard (variations, extras) -->
@@ -172,8 +183,10 @@
               :customer-allergens="customerAllergenCodes"
               :data-testid="`kiosk-cart-item-allergens-${idx}`"
             />
+            <!-- [BORNE COMPACTE 2026-11-24] La note n'est écrite que pour ce qu'elle AJOUTE aux
+                 options de la ligne du dessus (cf. helpers/kioskCartNote.js). -->
             <p
-              v-if="item.instruction"
+              v-if="displayCartInstruction(item)"
               class="kiosk-cart-item-note"
               :data-testid="`kiosk-cart-item-note-${idx}`"
             >{{ displayCartInstruction(item) }}</p>
@@ -384,6 +397,8 @@ import focusTrap from '../../../mixins/focusTrap';
 import { shouldSkipKioskUpsellScreen } from '../../../helpers/kioskUpsellFlow';
 import { sanitizeKioskCustomerFacingText } from '../../../helpers/kioskDisplayText';
 import { findVariationObjectById, findExtraObjectById } from '../../../helpers/kioskFilters';
+import { kioskLinePhoto, kioskVariationPool } from '../../../helpers/kioskMedia';
+import { kioskCartNoteSansRedite } from '../../../helpers/kioskCartNote';
 import KsAllergenBadge from './ds/KsAllergenBadge.vue';
 
 // [GAP-22-1] Order type constants — KIOSK=sur place, TAKEAWAY=à emporter
@@ -443,6 +458,15 @@ export default {
       const t = typeof raw;
       if (t !== 'boolean' && t !== 'number' && t !== 'string') return false;
       return String(raw) === '1' || raw === true;
+    },
+    /**
+     * [BORNE COMPACTE 2026-11-24] Le sélecteur du type de commande n'est utile que s'il y a un
+     * choix à faire : deux options (« Sur place » ouvert), ou un type qui n'est pas encore
+     * « À emporter ». Sinon il n'affiche qu'un bouton déjà coché. Affichage seulement : le type
+     * lu dans le magasin et envoyé à la commande est inchangé.
+     */
+    orderTypeChoiceNeeded() {
+      return this.dineInEnabled || this.orderType !== ORDER_TYPE_TAKEAWAY;
     },
     /**
      * [GOAL-GOLIVE-VAT10 / F1-dormancy 2026-05-31 Q2] Hide the coupon/promo form and
@@ -621,9 +645,40 @@ export default {
     displayCartItemName(item) {
       return sanitizeKioskCustomerFacingText(item?.name || '');
     },
+    // [BORNE COMPACTE 2026-11-24] Affichage seulement : la note de la ligne (item.instruction),
+    // celle qui part en cuisine, n'est pas touchée. On n'écrit ici que ce qu'elle ajoute aux
+    // options déjà affichées juste au-dessus — « Pain : Pain. Viandes : Poulet mariné ×1 » sous
+    // « Poulet mariné, Ketchup, Pain » était la même chose deux fois.
     displayCartInstruction(item) {
       if (!item?.instruction) return '';
-      return sanitizeKioskCustomerFacingText(item.instruction);
+      return kioskCartNoteSansRedite(
+        sanitizeKioskCustomerFacingText(item.instruction),
+        this.cartLineOptionNames(item),
+        this.instructionRepeatLabels(),
+      );
+    },
+
+    /** Noms des options affichées sur la ligne — les mêmes que getItemSelectionSummary. */
+    cartLineOptionNames(item) {
+      return String(this.getItemSelectionSummary(item) || '')
+        .split(/ · |, /)
+        .map((n) => n.trim())
+        .filter(Boolean);
+    },
+
+    /** Libellés des parties de note qui répètent une option : le pain et les viandes de base. */
+    instructionRepeatLabels() {
+      const libelle = (key, params) => String(this.$t(`kiosk.wizard.instruction.${key}`, params) || '')
+        .split(':')[0]
+        .trim();
+      return [libelle('pain', { name: '' }), libelle('viandes', { list: '' })];
+    },
+
+    // [PAIN-PHOTO 2026-10-29 · test-e2e] Ligne « Galette » → la photo de la GALETTE, pas celle du sandwich (« Pain : Galette »
+    // sous une photo de sandwich = la plainte d'origine). Repli silencieux sur la photo de la ligne.
+    cartLineImage(line) {
+      const cat = this.cartLineCatalogItem(line);
+      return kioskLinePhoto(cat, (line.item_variations || []).map((v) => v && v.id), this.allItems, line?.image || null);
     },
 
     cartLineCatalogItem(line) {
@@ -643,6 +698,11 @@ export default {
       return { variations: vars, extras: ext };
     },
 
+    catalogVariationName(line, id) {
+      const hit = kioskVariationPool(this.cartLineCatalogItem(line)).find((v) => Number(v.id) === Number(id));
+      return (hit && hit.name) || '';
+    },
+
     // [GAP-22-2] Récap des choix : supporte item_variations en tableau (wizard) + ancien format names
     getItemSelectionSummary(item) {
       const parts = [];
@@ -650,7 +710,9 @@ export default {
 
       if (Array.isArray(item.item_variations) && item.item_variations.length > 0) {
         const bits = item.item_variations
-          .map((v) => clean(v.name || v.variation_name || ''))
+          // [test-e2e ADV-11] `name` est vide pour le pain (l'assistant, gelé, ne le renseigne pas) : sans repli on affichait le
+          // NOM DE L'ATTRIBUT (« Type de Pain ») à la place du choix. On lit le nom réel au catalogue avant ce repli.
+          .map((v) => clean(v.name || this.catalogVariationName(item, v.id) || v.variation_name || ''))
           .filter(Boolean);
         if (bits.length) parts.push(bits.join(', '));
       } else if (item.item_variations?.names) {
@@ -868,13 +930,21 @@ export default {
   font-weight: 900;
 }
 
+/* [BORNE COMPACTE 2026-11-24] Les choix du client étaient écrits en 11 px sur un écran de
+   1920 px de haut, sur une seule ligne coupée par « … » : illisibles debout devant la borne, et
+   tronqués dès que la composition était longue. 17 px, et le texte passe à la ligne (4 lignes
+   au plus) au lieu d'être coupé. */
 .kiosk-cart-item-selections {
-  font-size: 11px;
-  color: var(--kiosk-text-mute);
-  margin: 2px 0 4px;
-  white-space: nowrap;
+  font-size: 17px;
+  line-height: 1.3;
+  /* --kiosk-text-muted (7,4:1) et non --kiosk-text-mute (#9A9A9A, réservé aux grands textes). */
+  color: var(--kiosk-text-muted, #5A5A5A);
+  margin: 2px 0 6px;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   max-width: 100%;
 }
 
@@ -910,6 +980,9 @@ export default {
 
 .kiosk-cart-title {
   font-size: clamp(30px, 4vw, 44px);
+  /* [BORNE COMPACTE 2026-11-24] Sans interligne propre, le titre héritait de 24 px pour des
+     lettres de 43 : il débordait de sa boîte et recouvrait « 1 article » (10 px mesurés). */
+  line-height: 1.1;
   font-weight: 900;
   color: var(--kiosk-text);
   margin: 0 0 2px;
@@ -1031,17 +1104,31 @@ export default {
   gap: 0.4rem;
 }
 
+/* [OWNER 2026-08-25] Le point d'entrée de la modification. Il portait un crayon gris
+   de 16 px dans un cercle de 34 px, sans texte : sous le minimum tactile de 44 px, et
+   rien n'annonçait au client qu'il POUVAIT modifier son article. Désormais nommé. */
 .kiosk-cart-edit-btn {
   flex-shrink: 0;
-  background: var(--kiosk-surface-alt);
-  border: 1px solid var(--kiosk-border);
-  border-radius: 50%;
-  color: var(--kiosk-text-mute);
-  width: 34px; height: 34px;
-  display: flex; align-items: center; justify-content: center;
+  background: transparent;
+  border: 2px solid var(--kiosk-primary-dark);
+  border-radius: 999px;
+  color: var(--kiosk-primary-dark);
+  min-height: 44px;
+  padding: 8px 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
-  padding: 0;
+}
+.kiosk-cart-edit-label {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+}
+.kiosk-cart-edit-btn:active {
+  background: var(--kiosk-primary-dark);
+  color: var(--kiosk-text-on-red, #fff);
 }
 .kiosk-cart-edit-btn:hover {
   background: var(--kiosk-primary-soft);
@@ -1060,13 +1147,18 @@ export default {
   text-overflow: ellipsis;
 }
 
+/* [BORNE COMPACTE 2026-11-24] Même gabarit lisible que les options (17 px, retour à la ligne). */
 .kiosk-cart-item-note {
-  font-size: 11px;
-  color: var(--kiosk-text-mute);
-  margin: 0 0 2px;
-  white-space: nowrap;
+  font-size: 17px;
+  line-height: 1.3;
+  /* --kiosk-text-muted (7,4:1) et non --kiosk-text-mute (#9A9A9A, réservé aux grands textes). */
+  color: var(--kiosk-text-muted, #5A5A5A);
+  margin: 0 0 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .kiosk-cart-item-unit {
@@ -1085,9 +1177,11 @@ export default {
 
 /* FoodKing brand V2 (2026-05-10) — bouton trash explicite à côté du qty stepper */
 .kiosk-cart-item-trash {
-  position: absolute;
-  top: -8px;
-  right: -8px;
+  /* [test-e2e 2026-10-29 · ADV-06] Dans le flux, sous le stepper : en absolu (-8/-8) il recouvrait 60 % du « + » et un tap
+     un peu en haut à droite supprimait la ligne au lieu d'ajouter une unité. */
+  position: static;
+  align-self: flex-end;
+  margin-top: 4px;
   width: 36px;
   height: 36px;
   border: 1px solid var(--kiosk-border, #E5E5E5);

@@ -55,6 +55,12 @@ class Mollie extends PaymentAbstract
      */
     public const WALLET_METHODS = ['applepay', 'googlepay'];
 
+    /**
+     * [GOAL APP HYBRIDE · W4 · 2026-11-03] Origines de paiement acceptées — SOURCE UNIQUE, partagée avec le
+     * contrôleur. `web` = site (retour inchangé) ; `app` = application des stores (retour par /paiement/retour-app).
+     */
+    public const CLIENTS = ['web', 'app'];
+
     public function __construct()
     {
         $paymentService = new PaymentService();
@@ -106,11 +112,23 @@ class Mollie extends PaymentAbstract
      *                          feuille Apple Pay ouverte DANS notre page (`ApplePaySession`).
      *                          Avec lui, Mollie encaisse directement : aucune page intermédiaire,
      *                          aucune redirection. Exige `$walletMethod === 'applepay'`.
+     * @param string $client [GOAL APP HYBRIDE · W4 · 2026-11-03] `web` (défaut, site) | `app` (application des stores).
+     *                          Ne change QUE la page où Mollie renvoie le client : `app` = page HTTPS du serveur qui
+     *                          rouvre l'application par son lien profond. Montant, webhook, métadonnées et chemin
+     *                          fiscal sont identiques. `app` n'existe que pour la page hébergée (aucun jeton).
      */
-    public function createPayment(FrontendOrder $order, string $cardToken = '', string $walletMethod = '', string $applePayToken = '', string $googlePayToken = ''): array
+    public function createPayment(FrontendOrder $order, string $cardToken = '', string $walletMethod = '', string $applePayToken = '', string $googlePayToken = '', string $client = 'web'): array
     {
         if (!$this->isMollieConfigured()) {
             throw new RuntimeException('Mollie non configuré.');
+        }
+
+        // Défense en profondeur (méthode publique) : le contrôleur filtre déjà, la passerelle re-vérifie.
+        if (! in_array($client, self::CLIENTS, true)) {
+            throw new RuntimeException('Client de paiement inconnu.');
+        }
+        if ($client === 'app' && ($cardToken !== '' || $walletMethod !== '' || $applePayToken !== '' || $googlePayToken !== '')) {
+            throw new RuntimeException("Le paiement dans l'application passe par la page sécurisée.");
         }
 
         // Défense en profondeur : cette méthode est publique (appelée aussi par payment()), donc
@@ -149,6 +167,15 @@ class Mollie extends PaymentAbstract
         if ($redirectBase === '') {
             $redirectBase = (string) config('app.url');
         }
+        if ($client === 'app') {
+            // [GOAL APP HYBRIDE · W4] Le site (redirect_url) est une AUTRE origine que la vue web de l'application :
+            // y renvoyer le client le laisserait sur le site, dans le navigateur intégré, sans chemin de retour
+            // (app/PUBLICATION.md §9). La page /paiement/retour-app rouvre l'application ; elle ne paie rien.
+            $redirectBase = (string) config('payment.mollie.app_return_url', '');
+            if ($redirectBase === '') {
+                $redirectBase = rtrim((string) config('app.url'), '/') . '/paiement/retour-app';
+            }
+        }
         $redirectUrl = $redirectBase
             . (str_contains($redirectBase, '?') ? '&' : '?')
             . 'order=' . $order->id;
@@ -185,7 +212,10 @@ class Mollie extends PaymentAbstract
                     // Format Mollie obligatoire : chaîne à 2 décimales exactes.
                     'value'    => number_format((float) $order->total, 2, '.', ''),
                 ],
-                'description' => 'Le Cayenne — Commande ' . ($order->order_serial_no ?: ('#' . $order->id)),
+                // [NUMÉRO CLIENT 2026-12-02 · propriétaire] La page de paiement et le relevé bancaire sont lus par le CLIENT : son
+                // numéro de ticket pour une commande en ligne, jamais notre série (qui se suit). Le rapprochement ne dépend pas de ce
+                // libellé : il passe par `metadata.order_id`, inchangé.
+                'description' => 'Le Cayenne — Commande ' . (\App\Services\Orders\CustomerTicketCode::forOrder($order) ?? ($order->order_serial_no ?: ('#' . $order->id))),
                 'redirectUrl' => $redirectUrl,
                 'webhookUrl'  => route('webhooks.mollie'),
                 'locale'      => 'fr_FR',
@@ -228,6 +258,8 @@ class Mollie extends PaymentAbstract
             // Rail employé — permet à l'ops de distinguer, dans le journal fiscal, une vente
             // portefeuille d'une vente carte sans avoir à interroger le dashboard Mollie.
             'rail'       => $walletMethod !== '' ? $walletMethod : ($cardToken !== '' ? 'creditcard' : 'hosted'),
+            // [GOAL APP HYBRIDE · W4] Distingue au journal un paiement lancé depuis l'application (aucune donnée carte).
+            'client'     => $client,
         ]);
 
         $mollieStatus = (string) ($payload['status'] ?? '');

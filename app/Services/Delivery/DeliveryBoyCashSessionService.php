@@ -130,13 +130,17 @@ class DeliveryBoyCashSessionService
      * @throws HttpException 422 si reconciled (terminale) ou closing < 0
      * @throws HttpException 404 si session not found
      */
-    public function closeSession(int $sessionId, float $closingAmount): DeliveryBoyCashSession
+    public function closeSession(int $sessionId, float $closingAmount, ?float $keptAmount = null): DeliveryBoyCashSession
     {
         if ($closingAmount < 0) {
             throw new HttpException(422, 'closing_amount must be >= 0');
         }
+        // [CAISSE LIVREUR 2026-12-01] Monnaie gardée par le livreur (reportée au service suivant) : jamais plus que ce qu'il a compté.
+        if ($keptAmount !== null && ($keptAmount < 0 || $keptAmount > $closingAmount + 0.004)) {
+            throw new HttpException(422, 'kept_amount must be between 0 and closing_amount');
+        }
 
-        $result = DB::transaction(function () use ($sessionId, $closingAmount) {
+        $result = DB::transaction(function () use ($sessionId, $closingAmount, $keptAmount) {
             try {
                 // [Z6-P1-WGS 2026-05-19] singular — branch fence bypass only.
                 $session = DeliveryBoyCashSession::query()
@@ -158,6 +162,7 @@ class DeliveryBoyCashSessionService
             }
 
             $session->closing_amount    = $closingAmount;
+            $session->kept_amount       = $keptAmount;
             $session->closed_at         = now();
             $session->status            = DeliveryBoyCashSession::STATUS_CLOSED;
             $session->closed_by_user_id = Auth::check() ? (int) Auth::id() : null;
@@ -170,6 +175,7 @@ class DeliveryBoyCashSessionService
             $this->writeAuditLog('cash.delivery.session.closed', $result['session'], [
                 'session_id'     => $result['session']->id,
                 'closing_amount' => (float) $result['session']->closing_amount,
+                'kept_amount'    => $result['session']->kept_amount === null ? null : (float) $result['session']->kept_amount,
             ]);
         }
 
@@ -291,6 +297,7 @@ class DeliveryBoyCashSessionService
         ?int $orderId = null,
         ?string $notes = null,
         bool $strict = false,
+        ?int $confirmedByUserId = null,
     ): ?DeliveryBoyCashMovement {
         $allowedTypes = [
             DeliveryBoyCashMovement::TYPE_ORDER_COLLECT,
@@ -298,6 +305,8 @@ class DeliveryBoyCashSessionService
             DeliveryBoyCashMovement::TYPE_DRAWER_OPEN,
             DeliveryBoyCashMovement::TYPE_DRAWER_CLOSE,
             DeliveryBoyCashMovement::TYPE_ADJUSTMENT,
+            DeliveryBoyCashMovement::TYPE_DRIVER_PAY,
+            DeliveryBoyCashMovement::TYPE_HANDOVER,
         ];
 
         if (! in_array($type, $allowedTypes, true)) {
@@ -330,7 +339,7 @@ class DeliveryBoyCashSessionService
             return null;
         }
 
-        return DB::transaction(function () use ($sessionId, $type, $amount, $direction, $orderId, $notes, $strict) {
+        return DB::transaction(function () use ($sessionId, $type, $amount, $direction, $orderId, $notes, $strict, $confirmedByUserId) {
             // [Z6-P1-WGS 2026-05-19] singular — branch fence bypass only.
             $session = DeliveryBoyCashSession::query()
                 ->withoutGlobalScope(\App\Models\Scopes\BranchScope::class)
@@ -366,6 +375,10 @@ class DeliveryBoyCashSessionService
                 'amount'                       => $amount,
                 'direction'                    => $direction,
                 'notes'                        => $notes,
+                // [CAISSE LIVREUR 2026-12-01] Posé quand la caisse enregistre elle-même le mouvement (paie, argent reçu) ;
+                // un « rendu » déclaré par le livreur reste NULL jusqu'à confirmation.
+                'confirmed_at'                 => $confirmedByUserId !== null ? now() : null,
+                'confirmed_by_user_id'         => $confirmedByUserId,
             ]);
 
             // Audit row commits atomically with the movement (NF525 evidence).
@@ -376,6 +389,7 @@ class DeliveryBoyCashSessionService
                 'type'        => $type,
                 'amount'      => (float) $movement->amount,
                 'direction'   => $direction,
+                'confirmed_by' => $confirmedByUserId,
             ]);
 
             return $movement;

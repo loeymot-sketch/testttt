@@ -202,8 +202,10 @@ describe('§3 « voir ce qu’il y a dedans, en mode technique, avec l’heure �
         const w = monter();
         const carte = w.find('[data-testid="pos-control-card-7119"]');
         expect(carte.text()).toContain('Tacos M');
-        expect(carte.text()).toContain('Poulet mariné');
-        expect(carte.text()).toContain('Algérienne');
+        // [GOAL REMARQUES 2026-10-03 · R-009] « en mode technique » : la carte parle comme la cuisine
+        // (viande et sauce en symboles) ; les mots entiers restent dans « Voir tout ».
+        expect(carte.text()).toContain('P · ALG');
+        expect(carte.text()).not.toContain('Algérienne');
         expect(carte.text()).toContain('+2 Cheddar');
     });
 
@@ -287,31 +289,42 @@ describe('§5 « toutes les commandes qui sont en cuisine, visualiser »', () =>
         return w.vm.$nextTick().then(() => w);
     };
 
+    // [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] L'onglet cuisine passe en CARTES avec des actions. La règle d'avant
+    // (« n'offre AUCUNE action : le bump appartient au chef ») est levée par le propriétaire en personne : « une commande, je
+    // l'ai sortie moi-même, ils ont oublié de la mettre prête — depuis la caisse je veux la valider ». Pas de seconde vérité :
+    // « Prête » passe par la MÊME route que l'écran cuisine (support/actionsCuisine.js, tests/js/actionsCuisine.spec.js).
     it('compte QUATRE commandes en cuisine — pas une', async () => {
         // Le tableau de suivi affichait « EN PRÉPARATION 1 » pendant que quatre commandes
         // cuisaient, parce qu'il classe toute commande à encaisser dans la voie argent.
         const w = await cuisine();
-        expect(w.findAll('.pos-ctrl-ligne')).toHaveLength(4);
+        expect(w.find('[data-testid="pos-control-panel-cuisine"]').findAll('.pos-ctrl-carte')).toHaveLength(4);
     });
 
-    it('les numérote dans l’ordre où la cuisine les prépare', async () => {
+    it('les range dans l’ordre où la cuisine les prépare', async () => {
         const w = await cuisine();
-        const rangs = w.findAll('.pos-ctrl-ligne__rang').map((n) => n.text());
-        expect(rangs).toEqual(['1ᵉʳ', '2ᵉ', '3ᵉ', '4ᵉ']);
-        const numeros = w.findAll('.pos-ctrl-ligne__numero').map((n) => n.text());
+        const numeros = w.findAll('.pos-ctrl-carte__numero').map((n) => n.text());
         expect(numeros).toEqual(['N°K1', 'N°K2', 'N°P1', 'N°T1']);
     });
 
-    it('marque d’une cloche celles qui sont AUSSI à encaisser', async () => {
+    it('celles qui sont AUSSI à encaisser proposent « Encaisser », jamais une remise qui sortirait un repas impayé', async () => {
         const w = await cuisine();
-        expect(w.find('[data-testid="pos-control-bell-7119"]').exists()).toBe(true);
-        expect(w.find('[data-testid="pos-control-bell-7121"]').exists()).toBe(false);
+        expect(w.find('[data-testid="pos-control-collect-7119"]').exists()).toBe(true);
+        expect(w.find('[data-testid="pos-control-deliver-7119"]').exists()).toBe(false);
+        expect(w.find('[data-testid="pos-control-collect-7121"]').exists()).toBe(false);
     });
 
-    it('n’offre AUCUNE action : le bump appartient au chef', async () => {
-        // Un bouton qui doublerait le KDS créerait deux vérités sur l'état d'une commande.
+    it('chaque commande a « Prête », qui ÉMET l’action sans la décider', async () => {
         const w = await cuisine();
-        expect(w.find('[data-testid="pos-control-panel-cuisine"]').findAll('.pos-ctrl-cta')).toHaveLength(0);
+        const pretes = w.find('[data-testid="pos-control-panel-cuisine"]').findAll('[data-testid^="pos-control-ready-"]');
+        expect(pretes).toHaveLength(4);
+        await pretes[0].trigger('click');
+        expect(w.emitted('prete')).toHaveLength(1);
+    });
+
+    it('propose l’écran cuisine complet', async () => {
+        const w = await cuisine();
+        await w.find('[data-testid="pos-control-open-kds"]').trigger('click');
+        expect(w.emitted('ouvrir-cuisine')).toHaveLength(1);
     });
 
     it('la commande web en attente d’acceptation n’y figure pas', async () => {

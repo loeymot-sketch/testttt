@@ -143,12 +143,12 @@ class OssPublicNoPiiTest extends TestCase
         // Belt-and-braces: the JSON row exposes ONLY the whitelisted keys.
         $response->assertJsonStructure([
             'data' => [
-                ['id', 'order_serial_no', 'token', 'queue_number', 'order_type', 'status'],
+                ['id', 'order_serial_no', 'token', 'queue_number', 'ticket_code', 'order_type', 'status'],
             ],
         ]);
         $row = $response->json('data.0');
         $this->assertEqualsCanonicalizing(
-            ['id', 'order_serial_no', 'token', 'queue_number', 'order_type', 'status'],
+            ['id', 'order_serial_no', 'token', 'queue_number', 'ticket_code', 'order_type', 'status'],
             array_keys($row),
             'Public OSS resource must expose ONLY the safe whitelist — any extra key risks PII drift.',
         );

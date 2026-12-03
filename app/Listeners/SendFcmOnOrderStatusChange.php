@@ -88,6 +88,9 @@ class SendFcmOnOrderStatusChange
         $order
     ): array {
         $notifications = [];
+        // [NUMÉRO CLIENT 2026-12-02] Les messages destinés au CLIENT en ligne portent son numéro de ticket, jamais notre
+        // numéro de file ; la cuisine et l'écran des numéros gardent le nôtre.
+        $numeroClient = \App\Services\Orders\CustomerTicketCode::forOrder($order) ?? $queueNumber;
 
         switch ($newStatus) {
             case OrderStatus::PREPARING:
@@ -113,7 +116,7 @@ class SendFcmOnOrderStatusChange
                 // In future: $order->customer->fcm_token
                 $notifications[] = [
                     'topic' => "customer_order_{$orderId}",
-                    'title' => "Commande #{$queueNumber} prête !",
+                    'title' => "Commande #{$numeroClient} prête !",
                     'body'  => "Présentez-vous au comptoir avec votre numéro.",
                     'data'  => ['type' => 'ready'],
                     'sound' => 'order_ready.mp3',
@@ -132,7 +135,7 @@ class SendFcmOnOrderStatusChange
                 // Customer notification
                 $notifications[] = [
                     'topic' => "customer_order_{$orderId}",
-                    'title' => "Commande #{$queueNumber} livrée",
+                    'title' => "Commande #{$numeroClient} livrée",
                     'body'  => "Merci et à bientôt !",
                     'data'  => ['type' => 'delivered'],
                 ];
@@ -142,7 +145,7 @@ class SendFcmOnOrderStatusChange
                 // Customer notification
                 $notifications[] = [
                     'topic' => "customer_order_{$orderId}",
-                    'title' => "Commande #{$queueNumber} annulée",
+                    'title' => "Commande #{$numeroClient} annulée",
                     'body'  => "Contactez le restaurant pour plus d'informations.",
                     'data'  => ['type' => 'cancelled'],
                 ];

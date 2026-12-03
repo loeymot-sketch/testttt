@@ -78,6 +78,13 @@ class KitchenTicketDrinkVisibilityTest extends TestCase
         $len = strlen($bytes);
         while ($i < $len) {
             $c = $bytes[$i];
+            // [OWNER 2026-11-22] GS B n (lecture inversée) : 3 octets de commande, AUCUN caractère imprimé.
+            // Sans ce saut, le « B » comptait comme une lettre et faussait la largeur des bandes inversées.
+            if ($c === "\x1D" && $i + 2 < $len && $bytes[$i + 1] === 'B') {
+                $i += 3;
+
+                continue;
+            }
             if ($c === "\x1D" && $i + 2 < $len && $bytes[$i + 1] === '!') {
                 $n = ord($bytes[$i + 2]);
                 $wmul = (($n >> 4) & 0x07) + 1;
@@ -363,7 +370,9 @@ class KitchenTicketDrinkVisibilityTest extends TestCase
         ]]);
         $txt = $this->decodedText($this->renderer()->renderKitchenTicket($order));
 
-        $this->assertStringContainsString('** BOISSON: Hawaï 33cl', $txt, 'la boisson de formule borne doit sortir en cuisine');
+        // [2026-12-02 · propriétaire] La boisson sort désormais TOUT EN BAS, comme sur les tickets Uber.
+        $this->assertStringContainsString('BOISSONS / DESSERTS', $txt);
+        $this->assertGreaterThan(strpos($txt, 'BOISSONS / DESSERTS'), strpos($txt, '1 Hawaï 33cl'), 'la boisson de formule borne doit sortir en cuisine, en bas');
         $this->assertStringContainsString('MENU : ALG', $txt, 'sauce frites toujours convertie en symbole (fritesSauceSymbol intact)');
         $this->assertStringNotContainsString('Formule : Menu complet', $txt, 'la ligne borne verbeuse reste droppée');
     }
@@ -405,7 +414,7 @@ class KitchenTicketDrinkVisibilityTest extends TestCase
         ]);
         $txt = $this->decodedText($this->renderer()->renderKitchenTicket($order));
 
-        $this->assertStringContainsString('** oignons cuits', $txt, 'note client sur le ticket cuisine');
+        $this->assertStringContainsString('oignons cuits', $txt, 'note client sur le ticket cuisine');
         $this->assertStringContainsString('Coca-Cola 33cl', $txt, 'boisson en nom complet');
         $this->assertStringNotContainsString('Viandes : Poulet', $txt, 'écho compo du wizard strippé');
     }
