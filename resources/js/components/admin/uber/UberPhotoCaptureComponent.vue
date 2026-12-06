@@ -89,7 +89,14 @@
                      L'aperçu est calculé par les services de la cuisine eux-mêmes : ce qui
                      est validé ici est très exactement ce qui sera préparé. -->
                 <div v-if="capture && !envoyee" class="uber-cap-result" data-testid="uber-photo-result">
-                    <div v-if="capture.status === 'failed'" class="uber-cap-alert" data-testid="uber-photo-failed">
+                    <div v-if="capture.status === 'failed' && capture.panne_lecteur" class="uber-cap-alert" data-testid="uber-photo-panne-lecteur">
+                        <strong>Lecture automatique en panne — votre photo n'est pas en cause.</strong>
+                        Réessayez dans un instant avec la même photo. Si ça recommence, saisissez la commande à la
+                        caisse et prévenez l'administrateur.
+                        <span class="uber-cap-alert-sub">{{ capture.erreur }}</span>
+                    </div>
+
+                    <div v-else-if="capture.status === 'failed'" class="uber-cap-alert" data-testid="uber-photo-failed">
                         <strong>Ticket illisible.</strong>
                         {{ capture.erreur || "Reprenez la photo de plus près, bien à plat et sans reflet." }}
                         <span v-if="capture.lecteur === 'mock'" class="uber-cap-alert-sub">

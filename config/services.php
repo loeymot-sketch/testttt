@@ -84,6 +84,8 @@ return [
         'key' => env('OPENAI_API_KEY'),
         'enabled' => (bool) env('OPENAI_VISION_ENABLED', false),
         'model' => env('OPENAI_VISION_MODEL', 'gpt-4o-mini'),
+        // Essayés dans l'ordre si le modèle principal est refusé (retiré par le fournisseur, saturé…).
+        'fallback_models' => env('OPENAI_VISION_FALLBACK_MODELS', ''),
         'base_url' => env('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
         'timeout' => (int) env('OPENAI_TIMEOUT', 30),
         'mock_fixture' => env('OPENAI_MOCK_FIXTURE'),

@@ -148,26 +148,67 @@ TXT;
             return self::emptyTicket();
         }
 
-        $response = Http::withToken($key)
-            ->timeout((int) config('services.openai.timeout', 30))
-            ->acceptJson()
-            ->post(rtrim((string) config('services.openai.base_url', 'https://api.openai.com/v1'), '/').'/chat/completions', [
-                'model' => (string) config('services.openai.model', 'gpt-4o-mini'),
-                'temperature' => 0,
-                'response_format' => ['type' => 'json_object'],
-                'messages' => [[
-                    'role' => 'user',
-                    'content' => array_merge([['type' => 'text', 'text' => self::PROMPT]], $images),
-                ]],
-            ]);
+        // [LECTEUR EN PANNE 2026-12-06 · propriétaire « toujours ticket illisible alors que c'est bien lisible »]
+        // Le 2026-12-05, le fournisseur a retiré le modèle configuré (404 « no longer available ») : chaque scan
+        // rendait un ticket VIDE, affiché « Ticket illisible — reprenez la photo ». Le personnel reprenait des
+        // photos parfaites pour rien. Désormais : on essaie les modèles de secours dans l'ordre, et si AUCUN ne
+        // répond, on lève une erreur qui dit la vérité (le lecteur est en panne, pas la photo).
+        $erreurs = [];
+        foreach (self::modeles() as $modele) {
+            try {
+                $response = Http::withToken($key)
+                    ->timeout((int) config('services.openai.timeout', 30))
+                    ->acceptJson()
+                    ->post(rtrim((string) config('services.openai.base_url', 'https://api.openai.com/v1'), '/').'/chat/completions', [
+                        'model' => $modele,
+                        'temperature' => 0,
+                        'response_format' => ['type' => 'json_object'],
+                        'messages' => [[
+                            'role' => 'user',
+                            'content' => array_merge([['type' => 'text', 'text' => self::PROMPT]], $images),
+                        ]],
+                    ]);
+            } catch (\Throwable $e) {
+                Log::warning('[UberTicketVision] appel impossible', ['model' => $modele, 'error' => $e->getMessage()]);
+                $erreurs[] = $modele.' : '.mb_substr($e->getMessage(), 0, 120);
 
-        if (! $response->successful()) {
-            Log::warning('[UberTicketVision] réponse non-2xx', ['status' => $response->status()]);
+                continue;
+            }
 
-            return self::emptyTicket();
+            if ($response->successful()) {
+                return self::normalize(json_decode((string) $response->json('choices.0.message.content', ''), true));
+            }
+
+            $detail = mb_substr((string) ($response->json('error.message') ?? ''), 0, 120);
+            Log::warning('[UberTicketVision] réponse non-2xx', ['model' => $modele, 'status' => $response->status(), 'error' => $detail]);
+            $erreurs[] = $modele.' : erreur '.$response->status().($detail !== '' ? ' ('.$detail.')' : '');
         }
 
-        return self::normalize(json_decode((string) $response->json('choices.0.message.content', ''), true));
+        throw new RuntimeException(self::PANNE_LECTEUR.' — '.implode(' ; ', $erreurs));
+    }
+
+    /**
+     * Début du message d'erreur quand le LECTEUR ne répond pas (jamais la photo). L'écran de capture s'en sert
+     * pour ne pas dire « ticket illisible » à tort.
+     */
+    public const PANNE_LECTEUR = 'Le lecteur automatique ne répond pas, la photo n\'est pas en cause';
+
+    /**
+     * Modèle principal puis modèles de secours (`OPENAI_VISION_FALLBACK_MODELS`, séparés par des virgules),
+     * sans doublon ni vide.
+     *
+     * @return list<string>
+     */
+    public static function modeles(): array
+    {
+        $secours = config('services.openai.fallback_models', []);
+        if (is_string($secours)) {
+            $secours = explode(',', $secours);
+        }
+
+        $liste = array_merge([(string) config('services.openai.model', 'gpt-4o-mini')], (array) $secours);
+
+        return array_values(array_unique(array_filter(array_map(static fn ($m): string => trim((string) $m), $liste), static fn (string $m): bool => $m !== '')));
     }
 
     /** Encode une photo en data-URI base64. Null si illisible — jamais d'exception ici. */
