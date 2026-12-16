@@ -88,6 +88,8 @@ return [
         'fallback_models' => env('OPENAI_VISION_FALLBACK_MODELS', ''),
         'base_url' => env('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
         'timeout' => (int) env('OPENAI_TIMEOUT', 30),
+        // Temps TOTAL accordé à la lecture d'un ticket, secours compris (secondes).
+        'budget' => (int) env('OPENAI_VISION_BUDGET', 50),
         'mock_fixture' => env('OPENAI_MOCK_FIXTURE'),
     ],
 

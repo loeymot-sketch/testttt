@@ -153,15 +153,29 @@ TXT;
         // rendait un ticket VIDE, affiché « Ticket illisible — reprenez la photo ». Le personnel reprenait des
         // photos parfaites pour rien. Désormais : on essaie les modèles de secours dans l'ordre, et si AUCUN ne
         // répond, on lève une erreur qui dit la vérité (le lecteur est en panne, pas la photo).
+        // [LECTEUR 2026-12-16 · propriétaire « ticket uber tjr ne se lise pas »] Une réponse 200 n'est pas une
+        // lecture : contenu vide, texte libre, JSON coupé ou zéro ligne font essayer le modèle suivant. Le temps
+        // total est borné pour que la tablette reçoive une réponse avant la coupure du serveur web (60 s).
+        $fin = microtime(true) + (int) config('services.openai.budget', 50);
         $erreurs = [];
-        foreach (self::modeles() as $modele) {
+        $lectureVide = null;
+        foreach (self::modeles() as $rang => $modele) {
+            $reste = (int) floor($fin - microtime(true));
+            if ($rang > 0 && $reste < 5) {
+                $erreurs[] = 'temps de lecture épuisé';
+                break;
+            }
+
             try {
                 $response = Http::withToken($key)
-                    ->timeout((int) config('services.openai.timeout', 30))
+                    ->timeout(max(5, min((int) config('services.openai.timeout', 30), $reste)))
                     ->acceptJson()
                     ->post(rtrim((string) config('services.openai.base_url', 'https://api.openai.com/v1'), '/').'/chat/completions', [
                         'model' => $modele,
                         'temperature' => 0,
+                        // Sans plafond, le fournisseur réserve la réponse MAXIMALE du modèle et refuse (402)
+                        // dès que le crédit restant ne la couvre pas. 8000 laisse large à un long ticket.
+                        'max_tokens' => 8000,
                         'response_format' => ['type' => 'json_object'],
                         'messages' => [[
                             'role' => 'user',
@@ -175,16 +189,48 @@ TXT;
                 continue;
             }
 
-            if ($response->successful()) {
-                return self::normalize(json_decode((string) $response->json('choices.0.message.content', ''), true));
+            if (! $response->successful()) {
+                $detail = mb_substr((string) ($response->json('error.message') ?? ''), 0, 120);
+                Log::warning('[UberTicketVision] réponse non-2xx', ['model' => $modele, 'status' => $response->status(), 'error' => $detail]);
+                $erreurs[] = $modele.' : erreur '.$response->status().($detail !== '' ? ' ('.$detail.')' : '');
+
+                continue;
             }
 
-            $detail = mb_substr((string) ($response->json('error.message') ?? ''), 0, 120);
-            Log::warning('[UberTicketVision] réponse non-2xx', ['model' => $modele, 'status' => $response->status(), 'error' => $detail]);
-            $erreurs[] = $modele.' : erreur '.$response->status().($detail !== '' ? ' ('.$detail.')' : '');
+            $decoded = self::decoder((string) $response->json('choices.0.message.content', ''));
+            if ($decoded === null) {
+                Log::warning('[UberTicketVision] réponse incompréhensible', ['model' => $modele]);
+                $erreurs[] = $modele.' : réponse incompréhensible';
+
+                continue;
+            }
+
+            $ticket = self::normalize($decoded);
+            if ($ticket['items'] !== []) {
+                return $ticket;
+            }
+            $lectureVide ??= $ticket;
+        }
+
+        // Un modèle a répondu proprement « aucune ligne » et aucun autre n'a mieux fait : c'est la photo.
+        if ($lectureVide !== null) {
+            return $lectureVide;
         }
 
         throw new RuntimeException(self::PANNE_LECTEUR.' — '.implode(' ; ', $erreurs));
+    }
+
+    /** Le JSON du ticket, même entouré de balises de code ou d'une phrase. Null s'il est absent ou coupé. */
+    private static function decoder(string $contenu): ?array
+    {
+        $debut = strpos($contenu, '{');
+        $dernier = strrpos($contenu, '}');
+        if ($debut === false || $dernier === false) {
+            return null;
+        }
+        $decoded = json_decode(substr($contenu, $debut, $dernier - $debut + 1), true);
+
+        return is_array($decoded) && array_key_exists('items', $decoded) ? $decoded : null;
     }
 
     /**
@@ -194,8 +240,17 @@ TXT;
     public const PANNE_LECTEUR = 'Le lecteur automatique ne répond pas, la photo n\'est pas en cause';
 
     /**
-     * Modèle principal puis modèles de secours (`OPENAI_VISION_FALLBACK_MODELS`, séparés par des virgules),
-     * sans doublon ni vide.
+     * Secours INTÉGRÉS par fournisseur : la lecture ne doit pas dépendre d'une ligne ajoutée au `.env` de
+     * production. Tous essayés sur un ticket d'épreuve le 2026-12-16.
+     */
+    private const SECOURS_PAR_HOTE = [
+        'openrouter.ai' => ['google/gemini-3.8-flash', 'openai/gpt-4.1-mini', 'openai/gpt-4o-mini'],
+        'api.openai.com' => ['gpt-4.1-mini', 'gpt-4o-mini'],
+    ];
+
+    /**
+     * Modèle principal, puis secours réglés (`OPENAI_VISION_FALLBACK_MODELS`, séparés par des virgules),
+     * puis secours intégrés du fournisseur — sans doublon ni vide.
      *
      * @return list<string>
      */
@@ -206,7 +261,13 @@ TXT;
             $secours = explode(',', $secours);
         }
 
-        $liste = array_merge([(string) config('services.openai.model', 'gpt-4o-mini')], (array) $secours);
+        $hote = (string) parse_url((string) config('services.openai.base_url', 'https://api.openai.com/v1'), PHP_URL_HOST);
+
+        $liste = array_merge(
+            [(string) config('services.openai.model', 'gpt-4o-mini')],
+            (array) $secours,
+            self::SECOURS_PAR_HOTE[$hote] ?? []
+        );
 
         return array_values(array_unique(array_filter(array_map(static fn ($m): string => trim((string) $m), $liste), static fn (string $m): bool => $m !== '')));
     }

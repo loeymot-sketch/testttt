@@ -156,4 +156,92 @@ class UberLecteurEnPanneTest extends TestCase
         $res->assertOk()->assertJsonPath('status', 'failed')->assertJsonPath('panne_lecteur', false)
             ->assertJsonPath('erreur', 'Aucune ligne lisible sur la photo.');
     }
+
+    // ── [LECTEUR 2026-12-16 · propriétaire « ticket uber tjr ne se lise pas »] ────────────────────────
+    // Le correctif du 06/12 ne prenait effet qu'avec une ligne de plus dans le `.env` de production.
+
+    /** @test */
+    public function sans_aucun_secours_regle_le_fournisseur_connu_en_apporte(): void
+    {
+        config([
+            'services.openai.base_url' => 'https://openrouter.ai/api/v1',
+            'services.openai.model' => 'google/gemini-2.5-flash',
+            'services.openai.fallback_models' => '',
+        ]);
+        $this->assertSame(
+            ['google/gemini-2.5-flash', 'google/gemini-3.8-flash', 'openai/gpt-4.1-mini', 'openai/gpt-4o-mini'],
+            OpenAiUberTicketVisionService::modeles()
+        );
+
+        config(['services.openai.base_url' => 'https://api.openai.com/v1', 'services.openai.model' => 'gpt-4o-mini']);
+        $this->assertSame(['gpt-4o-mini', 'gpt-4.1-mini'], OpenAiUberTicketVisionService::modeles());
+    }
+
+    /** @test */
+    public function la_requete_plafonne_la_reponse_pour_ne_pas_etre_refusee_faute_de_credit(): void
+    {
+        Http::fake([self::URL => Http::response(self::reponseTicket([['title' => 'Tacos M', 'quantity' => 1, 'options' => []]]))]);
+
+        $this->postJson('/api/admin/uber/photo/scan', ['photos' => [$this->photo()]])->assertJsonPath('status', 'extracted');
+
+        Http::assertSent(fn (Request $r): bool => (int) ($r['max_tokens'] ?? 0) >= 4000 && (int) $r['max_tokens'] <= 16000);
+    }
+
+    public static function reponsesInexploitables(): array
+    {
+        return [
+            'contenu vide' => [''],
+            'texte libre' => ['Je ne peux pas lire cette image.'],
+            'JSON coupé' => ['{"customer_name":"Client","items":[{"title":"Chee'],
+            'zéro ligne' => ['{"customer_name":"","items":[]}'],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider reponsesInexploitables
+     */
+    public function une_reponse_inexploitable_fait_essayer_le_modele_suivant(string $contenu): void
+    {
+        Http::fake(function (Request $req) use ($contenu) {
+            return $req['model'] === 'modele/retire'
+                ? Http::response(['choices' => [['message' => ['content' => $contenu]]]])
+                : Http::response(self::reponseTicket([['title' => 'Cheese Burger', 'quantity' => 1, 'options' => []]]));
+        });
+
+        $this->postJson('/api/admin/uber/photo/scan', ['photos' => [$this->photo()]])
+            ->assertJsonPath('status', 'extracted')
+            ->assertJsonPath('ticket.items.0.title', 'Cheese Burger');
+    }
+
+    /** @test */
+    public function un_json_entoure_de_balises_de_code_est_lu(): void
+    {
+        $json = self::reponseTicket([['title' => 'Tacos M', 'quantity' => 1, 'options' => []]])['choices'][0]['message']['content'];
+        Http::fake([self::URL => Http::response(['choices' => [['message' => ['content' => "```json\n".$json."\n```"]]]])]);
+
+        $this->postJson('/api/admin/uber/photo/scan', ['photos' => [$this->photo()]])
+            ->assertJsonPath('status', 'extracted')->assertJsonPath('ticket.items.0.title', 'Tacos M');
+        Http::assertSentCount(1);
+    }
+
+    /** @test */
+    public function des_reponses_toutes_incomprehensibles_disent_panne_et_pas_illisible(): void
+    {
+        Http::fake([self::URL => Http::response(['choices' => [['message' => ['content' => '']]]])]);
+
+        $this->postJson('/api/admin/uber/photo/scan', ['photos' => [$this->photo()]])
+            ->assertJsonPath('status', 'failed')->assertJsonPath('panne_lecteur', true);
+    }
+
+    /** @test */
+    public function le_temps_total_est_borne_meme_avec_plusieurs_secours(): void
+    {
+        config(['services.openai.budget' => 0]);
+        Http::fake([self::URL => self::retire()]);
+
+        $this->postJson('/api/admin/uber/photo/scan', ['photos' => [$this->photo()]])->assertJsonPath('panne_lecteur', true);
+        // Budget épuisé : le principal est tout de même tenté, les secours non.
+        Http::assertSentCount(1);
+    }
 }
