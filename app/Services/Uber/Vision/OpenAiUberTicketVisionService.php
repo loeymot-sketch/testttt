@@ -40,13 +40,18 @@ restaurant français. Plusieurs images peuvent composer UN SEUL ticket : lis-les
 rends UNE seule commande, sans répéter une ligne vue sur deux photos qui se chevauchent.
 
 Réponds en JSON STRICT, un objet unique de la forme :
-{"customer_name":string,"display_id":string,"order_type":string,
+{"texte_lu":[string],"customer_name":string,"display_id":string,"order_type":string,
  "items":[{"title":string,"quantity":number,"options":[string],"note":string}],
  "total":number}
 
+AVANT TOUT : remplis d'abord texte_lu en recopiant, ligne par ligne, le texte réellement VISIBLE sur
+les images. S'il n'y a aucun texte de ticket lisible (image unie, noire, floue, autre objet), réponds
+exactement {"texte_lu":[],"customer_name":"","display_id":"","order_type":"","items":[]} et RIEN d'autre.
+Les noms cités en exemple dans cette consigne ne sont PAS sur le ticket : ne les rends que si tu les LIS.
+
 Règles impératives :
 - customer_name = le prénom/nom du CLIENT écrit sur la commande. Vide si absent.
-- display_id = le numéro/code de commande affiché (ex. "#A1B2C"). Vide si absent.
+- display_id = le numéro/code de commande affiché sur le ticket. Vide si absent.
 - order_type = "delivery" si livraison, "pickup" si retrait au comptoir, sinon "".
 - title = le nom du produit RECOPIÉ MOT POUR MOT depuis le ticket. Ne traduis pas, ne corrige
   pas, ne remplace pas par un produit approchant.
@@ -97,7 +102,7 @@ TXT;
             // [SAUCES FRITES UBER 2026-11-20] « SAUCE FRITES » lu comme un article est aussi une
             // rubrique ; et ses choix gardent son nom en étiquette, sinon le Ketchup des frites
             // rejoindrait les sauces du sandwich (voir UberTicketRubriques).
-            $estRubrique = UberTicketRubriques::estTitreDArticle((string) $item['title']);
+            $estRubrique = UberTicketRubriques::estArticleRubrique((string) $item['title'], $item['options'] !== []);
 
             if ($estRubrique && $sortie !== []) {
                 $dernier = count($sortie) - 1;
@@ -154,11 +159,10 @@ TXT;
         // photos parfaites pour rien. Désormais : on essaie les modèles de secours dans l'ordre, et si AUCUN ne
         // répond, on lève une erreur qui dit la vérité (le lecteur est en panne, pas la photo).
         // [LECTEUR 2026-12-16 · propriétaire « ticket uber tjr ne se lise pas »] Une réponse 200 n'est pas une
-        // lecture : contenu vide, texte libre, JSON coupé ou zéro ligne font essayer le modèle suivant. Le temps
+        // lecture : contenu vide, texte libre ou JSON coupé font essayer le modèle suivant. Le temps
         // total est borné pour que la tablette reçoive une réponse avant la coupure du serveur web (60 s).
         $fin = microtime(true) + (int) config('services.openai.budget', 50);
         $erreurs = [];
-        $lectureVide = null;
         foreach (self::modeles() as $rang => $modele) {
             $reste = (int) floor($fin - microtime(true));
             if ($rang > 0 && $reste < 5) {
@@ -205,16 +209,9 @@ TXT;
                 continue;
             }
 
-            $ticket = self::normalize($decoded);
-            if ($ticket['items'] !== []) {
-                return $ticket;
-            }
-            $lectureVide ??= $ticket;
-        }
-
-        // Un modèle a répondu proprement « aucune ligne » et aucun autre n'a mieux fait : c'est la photo.
-        if ($lectureVide !== null) {
-            return $lectureVide;
+            // « Zéro ligne » proprement dit est DÉFINITIF : demander un second avis sur une image sans texte,
+            // c'est inviter un autre modèle à inventer une commande (constaté le 2026-12-16).
+            return self::normalize($decoded);
         }
 
         throw new RuntimeException(self::PANNE_LECTEUR.' — '.implode(' ; ', $erreurs));
@@ -230,7 +227,16 @@ TXT;
         }
         $decoded = json_decode(substr($contenu, $debut, $dernier - $debut + 1), true);
 
-        return is_array($decoded) && array_key_exists('items', $decoded) ? $decoded : null;
+        if (! is_array($decoded) || ! array_key_exists('items', $decoded)) {
+            return null;
+        }
+
+        // Des lignes « lues » sur une image où aucun texte n'a été recopié sont inventées : rien n'en est gardé.
+        if (($decoded['texte_lu'] ?? null) === []) {
+            return ['items' => []];
+        }
+
+        return $decoded;
     }
 
     /**
@@ -241,12 +247,15 @@ TXT;
 
     /**
      * Secours INTÉGRÉS par fournisseur : la lecture ne doit pas dépendre d'une ligne ajoutée au `.env` de
-     * production. Tous essayés sur un ticket d'épreuve le 2026-12-16.
+     * production. Retenus le 2026-12-16 : 5 images sans texte refusées et 5 tickets d'épreuve lus, chacun.
      */
     private const SECOURS_PAR_HOTE = [
-        'openrouter.ai' => ['google/gemini-3.8-flash', 'openai/gpt-4.1-mini', 'openai/gpt-4o-mini'],
-        'api.openai.com' => ['gpt-4.1-mini', 'gpt-4o-mini'],
+        'openrouter.ai' => ['google/gemini-3.8-flash', 'openai/gpt-4o-mini'],
+        'api.openai.com' => ['gpt-4o-mini'],
     ];
+
+    /** Modèles qui INVENTENT une commande sur une image sans texte (4 fois sur 5) : écartés, même réglés. */
+    private const MODELES_ECARTES = ['openai/gpt-4.1-mini', 'gpt-4.1-mini'];
 
     /**
      * Modèle principal, puis secours réglés (`OPENAI_VISION_FALLBACK_MODELS`, séparés par des virgules),
@@ -269,7 +278,9 @@ TXT;
             self::SECOURS_PAR_HOTE[$hote] ?? []
         );
 
-        return array_values(array_unique(array_filter(array_map(static fn ($m): string => trim((string) $m), $liste), static fn (string $m): bool => $m !== '')));
+        $liste = array_filter(array_map(static fn ($m): string => trim((string) $m), $liste), static fn (string $m): bool => $m !== '');
+
+        return array_values(array_unique(array_diff($liste, self::MODELES_ECARTES)));
     }
 
     /** Encode une photo en data-URI base64. Null si illisible — jamais d'exception ici. */
@@ -361,7 +372,8 @@ TXT;
             'display_id' => trim((string) ($decoded['display_id'] ?? '')),
             'order_type' => strtolower(trim((string) ($decoded['order_type'] ?? ''))),
             'items' => $items,
-            'total' => is_numeric($total) ? (float) $total : null,
+            // Tout ticket Uber porte un montant payé : un « 0 » veut dire « pas lu » (alerte « ticket coupé »).
+            'total' => is_numeric($total) && (float) $total > 0 ? (float) $total : null,
         ];
     }
 

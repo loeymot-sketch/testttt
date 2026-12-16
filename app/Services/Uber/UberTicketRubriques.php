@@ -44,7 +44,7 @@ final class UberTicketRubriques
      * crudités refusées). Formes admises : « SAUCES », « VOS SAUCES », « CHOIX DE LA BOISSON »,
      * « SAUCE(S) (POUR VOS) FRITES », « DIP FRITES ».
      */
-    private const FORME_DE_TITRE = '/^((au\s+)?choix\s+(de\s+(la\s+|du\s+|des\s+|l\s*)?|du\s+|des\s+)?|choisissez\s+(vos\s+|votre\s+|la\s+|le\s+|les\s+)?|vos\s+|votre\s+|tes\s+|ta\s+|ton\s+|type\s+de\s+)?(pains?|sauces?|crudites?|boissons?|supplements?|garnitures?|viandes?|accompagnements?|desserts?|options?|extras?)(\s+\d)?$|^sauces?\s+gratinees?$|^boissons?\s+\d+\s*cl$|^(sauces?|dips?)(\s+(gratuites?|offertes?|incluses?|supplementaires?|payantes?|extras?|en\s+plus))?\s+(pour\s+|avec\s+)?(les\s+|vos\s+|tes\s+|des\s+)?frites?(\s+(gratuites?|offertes?|incluses?|supplementaires?|payantes?|extras?|en\s+plus))?$|^sauces?\s+supplementaires?$|^supplements?\s+sauces?$|^supplements?\s+(?!frites?$)[a-z]+$|^seul\s+ou\s+en\s+menu$/u';
+    private const FORME_DE_TITRE = '/^((au\s+)?choix\s+(de\s+(la\s+|du\s+|des\s+|l\s*)?|du\s+|des\s+)?|choisissez\s+(vos\s+|votre\s+|la\s+|le\s+|les\s+)?|vos\s+|votre\s+|tes\s+|ta\s+|ton\s+|type\s+de\s+)?(pains?|sauces?|crudites?|boissons?|supplements?|garnitures?|viandes?|accompagnements?|desserts?|options?|extras?)(\s+\d)?$|^sauces?\s+gratinees?$|^boissons?\s+\d+\s*cl$|^(sauces?|dips?)(\s+(gratuites?|offertes?|incluses?|supplementaires?|payantes?|extras?|en\s+plus))?\s+(pour\s+|avec\s+)?(les\s+|vos\s+|tes\s+|des\s+)?frites?(\s+(gratuites?|offertes?|incluses?|supplementaires?|payantes?|extras?|en\s+plus))?$|^sauces?\s+supplementaires?$|^supplements?\s+sauces?$|^supplements\s+(?!frites?$)[a-z]+$|^supplement\s+(burgers?|bowls?|bols?|tacos|sandwichs?|galettes?|menus?)$|^seul\s+ou\s+en\s+menu$/u';
 
     /** Le titre des sauces des FRITES, reconnu même écrit en casse normale (« Sauce frites »). */
     private const TITRE_SAUCE_FRITES = '/^(sauces?|dips?)(\s+(gratuites?|offertes?|incluses?|supplementaires?|payantes?|extras?|en\s+plus))?\s+(pour\s+|avec\s+)?(les\s+|vos\s+|tes\s+|des\s+)?frites?(\s+(gratuites?|offertes?|incluses?|supplementaires?|payantes?|extras?|en\s+plus))?$/u';
@@ -112,6 +112,30 @@ final class UberTicketRubriques
         return $n !== '' && (bool) preg_match(self::FORME_DE_TITRE, $n);
     }
 
+    /**
+     * Faut-il replier cette ligne d'ARTICLE sur le produit du dessus ? [2026-12-16] « Supplément Cheddar » ou
+     * « Boisson 33cl » (casse normale) sont des articles : repliés sans choix, ils disparaissaient.
+     */
+    public static function estArticleRubrique(string $titre, bool $aDesChoix): bool
+    {
+        if (! self::estTitreDArticle($titre)) {
+            return false;
+        }
+        $n = self::norm(self::sansQuota($titre));
+        if (preg_match('/^(pains?|sauces?|crudites?|boissons?|supplements?|garnitures?|viandes?|accompagnements?|options?|extras?)$/u', $n)
+            || preg_match(self::TITRE_SAUCE_FRITES, $n)) {
+            return true;
+        }
+
+        // « BOISSON 33CL » sans choix est un article vendu ; en casse normale, seul un titre SUIVI de choix se replie.
+        $taille = (bool) preg_match('/^boissons?\s+\d+\s*cl$/u', self::norm($titre));
+        if (trim($titre) === mb_strtoupper(trim($titre), 'UTF-8')) {
+            return $aDesChoix || ! $taille;
+        }
+
+        return $aDesChoix && ! $taille;
+    }
+
     /** Le libellé de rubrique, débarrassé de son quota (« SAUCE FRITES - 1 INCLUSE » → « SAUCE FRITES »). */
     public static function libelle(string $titre): string
     {
@@ -166,7 +190,9 @@ final class UberTicketRubriques
         // « Pain » est aussi un choix de la carte). Seul le titre des frites est admis en casse
         // normale : « Sauce frites (1 incluse) » n'est le nom d'aucun choix.
         if ($brut !== mb_strtoupper($brut, 'UTF-8')) {
-            return (bool) preg_match(self::TITRE_SAUCE_FRITES, $n);
+            // … et « Suppléments Burgers » : laissé en choix, il imprimait une sauce fantôme « Burg ».
+            return (bool) preg_match(self::TITRE_SAUCE_FRITES, $n)
+                || (bool) preg_match('/^supplements?\s+(burgers?|bowls?|bols?|tacos|sandwichs?|galettes?|menus?)$/u', $n);
         }
 
         return (bool) preg_match(self::FORME_DE_TITRE, $n);

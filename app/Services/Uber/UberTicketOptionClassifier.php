@@ -142,6 +142,12 @@ final class UberTicketOptionClassifier
         }
 
         // « RETIRER OIGNONS », « ENLEVER TOMATE » (sans deux-points) sont aussi des refus.
+        return $this->ditLeRefus($valeur);
+    }
+
+    /** La valeur porte-t-elle elle-même la négation (« Sans oignons »), sans besoin de son étiquette ? */
+    public function ditLeRefus(string $valeur): bool
+    {
         return (bool) preg_match('/^(sans|pas\s+d[eu\']|no|without|w\/o|retir\w*|enlev\w*|supprim\w*)\b/u', $this->norm($valeur));
     }
 
@@ -176,17 +182,37 @@ final class UberTicketOptionClassifier
             return $parTable;
         }
 
-        // [relecture adverse 2] Un choix PAYANT qu'aucune table ne reconnaît (« Cheddar +1,00 € »)
-        // sous une étiquette de sauce ou de viande est un supplément : il s'écrit en toutes lettres,
-        // jamais en code de sauce inventé (« CHE »).
-        // Sous le titre des FRITES, une sauce payante inconnue des tables reste la sauce des frites
-        // (« une seule incluse, les autres payantes » — propriétaire).
-        if ($price > 0 && $parTable === self::SUPPLEMENT
-            && in_array($parEtiquette, [self::SAUCE, self::VIANDE], true)) {
+        // [RIEN DE PERDU 2026-12-16] Un titre ne transforme en CODE que ce que la cuisine reconnaît. Un texte
+        // inconnu sous SAUCE, VIANDE, PAIN, CRUDITÉS ou SAUCE FRITES (allergie, « bien cuit », Tortilla,
+        // Cheddar…) devenait « ALL », « BIE » ou disparaissait : il s'écrit désormais en toutes lettres.
+        if ($parTable === self::SUPPLEMENT
+            && in_array($parEtiquette, [self::SAUCE, self::VIANDE, self::SUPPORT, self::CRUDITE, self::SAUCE_FRITES], true)
+            && ! (in_array($parEtiquette, [self::SAUCE, self::SAUCE_FRITES], true) && $this->estSauceDeLaCarte($valeur))) {
             return self::SUPPLEMENT;
         }
 
         return $parEtiquette;
+    }
+
+    /**
+     * Une sauce de NOTRE carte (`config/pos_sauces.php`, la liste officielle) que la table des symboles ignore —
+     * « Américaine ». « Sans sauce » n'en est pas une : il s'écrit en toutes lettres.
+     */
+    private function estSauceDeLaCarte(string $valeur): bool
+    {
+        $v = trim((string) preg_replace('/^sauce\s+/u', '', $this->norm($valeur)));
+        foreach ((array) config('pos_sauces.catalog', []) as $sauce) {
+            if (($sauce['key'] ?? '') === 'sans_sauce') {
+                continue;
+            }
+            foreach ((array) ($sauce['aliases'] ?? []) as $alias) {
+                if ($v === trim((string) preg_replace('/^sauce\s+/u', '', $this->norm((string) $alias)))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** Case désignée par une étiquette reconnue, null si l'étiquette ne dit rien d'utile. */
@@ -259,6 +285,10 @@ final class UberTicketOptionClassifier
         if (preg_match('/^(grande?|petite?|maxi|xl|\d+)?\s*frites?(\s+seules?)?$|^avec\s+(des\s+)?frites?$/u', $this->norm($valeur))) {
             return self::FRITES;
         }
+        // « SUPPLÉMENT FROMAGE » resté en capitales : écrit en entier, jamais transformé en sauce « FRO ».
+        if ($valeur === mb_strtoupper($valeur, 'UTF-8') && preg_match('/^supplement\b/u', $this->norm($valeur))) {
+            return self::SUPPLEMENT;
+        }
         if ($this->formatter->meatSymbol($valeur) !== '') {
             return self::VIANDE;
         }
@@ -283,7 +313,8 @@ final class UberTicketOptionClassifier
         if ($this->formatter->isDessertItem($valeur)) {
             return self::DESSERT;
         }
-        if (preg_match('/\b(pain|galette)\b/u', $this->norm($valeur))) {
+        // « Galette pommes de terre » est un supplément payé, pas le pain du sandwich : elle disparaissait.
+        if (preg_match('/\b(pain|galette)\b/u', $this->norm($valeur)) && ! preg_match('/pommes? de terre/u', $this->norm($valeur))) {
             return self::SUPPORT;
         }
 

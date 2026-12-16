@@ -169,12 +169,12 @@ class UberLecteurEnPanneTest extends TestCase
             'services.openai.fallback_models' => '',
         ]);
         $this->assertSame(
-            ['google/gemini-2.5-flash', 'google/gemini-3.8-flash', 'openai/gpt-4.1-mini', 'openai/gpt-4o-mini'],
+            ['google/gemini-2.5-flash', 'google/gemini-3.8-flash', 'openai/gpt-4o-mini'],
             OpenAiUberTicketVisionService::modeles()
         );
 
         config(['services.openai.base_url' => 'https://api.openai.com/v1', 'services.openai.model' => 'gpt-4o-mini']);
-        $this->assertSame(['gpt-4o-mini', 'gpt-4.1-mini'], OpenAiUberTicketVisionService::modeles());
+        $this->assertSame(['gpt-4o-mini'], OpenAiUberTicketVisionService::modeles());
     }
 
     /** @test */
@@ -193,7 +193,6 @@ class UberLecteurEnPanneTest extends TestCase
             'contenu vide' => [''],
             'texte libre' => ['Je ne peux pas lire cette image.'],
             'JSON coupé' => ['{"customer_name":"Client","items":[{"title":"Chee'],
-            'zéro ligne' => ['{"customer_name":"","items":[]}'],
         ];
     }
 
@@ -243,5 +242,67 @@ class UberLecteurEnPanneTest extends TestCase
         $this->postJson('/api/admin/uber/photo/scan', ['photos' => [$this->photo()]])->assertJsonPath('panne_lecteur', true);
         // Budget épuisé : le principal est tout de même tenté, les secours non.
         Http::assertSentCount(1);
+    }
+
+    // ── [INVENTION 2026-12-16] Sur une image SANS texte, un modèle de secours a rendu une commande complète
+    // (« Mickael », n° recopié de l'exemple de la consigne) parce qu'on lui demandait un second avis. ────────
+
+    /** @test */
+    public function zero_ligne_est_une_reponse_definitive_aucun_second_avis(): void
+    {
+        Http::fake(function (Request $req) {
+            return $req['model'] === 'modele/retire'
+                ? Http::response(self::reponseTicket([]))
+                : Http::response(self::reponseTicket([['title' => 'Plat inventé', 'quantity' => 1, 'options' => []]]));
+        });
+
+        $this->postJson('/api/admin/uber/photo/scan', ['photos' => [$this->photo()]])
+            ->assertJsonPath('status', 'failed')->assertJsonPath('panne_lecteur', false)
+            ->assertJsonPath('erreur', 'Aucune ligne lisible sur la photo.');
+        Http::assertSentCount(1);
+    }
+
+    /** @test */
+    public function des_lignes_sans_aucun_texte_recopie_sont_rejetees(): void
+    {
+        Http::fake([self::URL => Http::response(['choices' => [['message' => ['content' => json_encode([
+            'texte_lu' => [], 'customer_name' => 'Mickael', 'display_id' => '#A1B2C',
+            'items' => [['title' => 'Cheese Burger', 'quantity' => 2, 'options' => []]],
+        ])]]]])]);
+
+        $this->postJson('/api/admin/uber/photo/scan', ['photos' => [$this->photo()]])
+            ->assertJsonPath('status', 'failed')->assertJsonPath('client', '')->assertJsonPath('numero', '');
+    }
+
+    /** @test */
+    public function la_consigne_ne_souffle_aucun_numero_et_exige_le_texte_vu(): void
+    {
+        Http::fake([self::URL => Http::response(self::reponseTicket([['title' => 'Tacos M', 'quantity' => 1, 'options' => []]]))]);
+        $this->postJson('/api/admin/uber/photo/scan', ['photos' => [$this->photo()]]);
+
+        Http::assertSent(function (Request $r): bool {
+            $consigne = (string) $r['messages'][0]['content'][0]['text'];
+
+            return str_contains($consigne, 'texte_lu') && ! str_contains($consigne, 'A1B2C');
+        });
+    }
+
+    /** @test */
+    public function un_modele_qui_invente_est_ecarte_meme_s_il_est_regle(): void
+    {
+        config([
+            'services.openai.base_url' => 'https://openrouter.ai/api/v1',
+            'services.openai.model' => 'openai/gpt-4.1-mini',
+            'services.openai.fallback_models' => 'openai/gpt-4.1-mini',
+        ]);
+
+        $this->assertSame(['google/gemini-3.8-flash', 'openai/gpt-4o-mini'], OpenAiUberTicketVisionService::modeles());
+    }
+
+    /** @test */
+    public function un_total_a_zero_vaut_total_non_lu_et_l_alerte_ticket_coupe_reste(): void
+    {
+        $this->assertNull(OpenAiUberTicketVisionService::normalize(['items' => [], 'total' => 0])['total']);
+        $this->assertSame(23.4, OpenAiUberTicketVisionService::normalize(['items' => [], 'total' => 23.4])['total']);
     }
 }

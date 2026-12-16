@@ -196,9 +196,16 @@ final class UberPhotoOrderMapper
                     // [relecture adverse 6] UNE formule par ligne : « FORMULE » puis « 1x Menu (Grande
                     // Frites + Boisson) » ne fait pas deux menus (le bain comptait 3F au lieu de 2F). La
                     // dernière lue, la plus précise (« Grande »), remplace la précédente.
+                    // … sauf « Grande », qui reste acquise : un « En menu » lu ensuite ne la retire pas.
+                    $nomFormule = $this->menuAddonName($o['label']);
+                    foreach ($addons as $a) {
+                        if (($a['role'] ?? '') === 'menu_full' && str_contains((string) $a['addon_name'], 'Grande')) {
+                            $nomFormule = (string) $a['addon_name'];
+                        }
+                    }
                     $addons = array_values(array_filter($addons, static fn (array $a): bool => ($a['role'] ?? '') !== 'menu_full'));
                     $addons[] = [
-                        'role' => 'menu_full', 'addon_name' => $this->menuAddonName($o['label']),
+                        'role' => 'menu_full', 'addon_name' => $nomFormule,
                         'quantity' => $o['quantity'], 'unit_price' => $o['price'],
                         'line_total' => $o['price'] * $o['quantity'],
                     ];
@@ -225,7 +232,10 @@ final class UberPhotoOrderMapper
                     // note — jamais en symbole. On garde le texte BRUT (« Retirer : Tomate »),
                     // pas le libellé nettoyé (« Tomate ») : amputé de sa négation, il dirait
                     // exactement le contraire de ce que le client a demandé.
-                    $notes[] = $o['raw'];
+                    // [2026-12-16] SAUF le titre de rubrique posé devant : « SAUCE : Sans oignons » était pris
+                    // pour l'écho d'une sauce et EFFACÉ du ticket (« SAUCE FRITES : … » en faisait une
+                    // sauce). Quand la valeur dit elle-même le refus, elle seule part en note.
+                    $notes[] = $this->classifier->ditLeRefus($o['label']) ? $o['label'] : $o['raw'];
                     break;
 
                 case UberTicketOptionClassifier::SAUCE_FRITES:
@@ -363,37 +373,67 @@ final class UberPhotoOrderMapper
             }
         }
 
+        // [RIEN DE PERDU 2026-12-16] On ne retire QUE de l'habillage (« Menu sandwich … », « … maison »), jamais un
+        // mot qui nomme : « Bol Poulet » devenait un BOL FRITES, « Chicken Wrap » un burger, sans aucune alerte.
+        // Non reconnu, le produit garde son nom Uber et l'écran le signale.
         $mots = preg_split('/\s+/u', trim($title)) ?: [];
+        $devant = 0;
+        while ($devant < count($mots) - 1 && self::queDesQualificatifs($mots[$devant], ['menu', 'menus', 'formule', 'sandwich', 'un', 'une'])) {
+            $devant++;
+        }
+        $derriere = 0;
+        while ($derriere < count($mots) - 1 && self::queDesQualificatifs($mots[count($mots) - 1 - $derriere])) {
+            $derriere++;
+        }
+
+        // Un nom de catégorie devant (« Menu burger Cheese Burger », « Galette Suprême ») ne se retire que si le
+        // reste est EXACTEMENT un produit de la carte : sinon « Galette Poulet » redevenait un autre plat.
         for ($i = 1; $i < count($mots); $i++) {
-            $candidat = trim(implode(' ', array_slice($mots, $i)));
-            if (mb_strlen($candidat) < 3) {
+            if (! self::queDesQualificatifs($mots[$i - 1], ['menu', 'menus', 'formule', 'sandwich', 'burger', 'burgers', 'tacos', 'galette'])) {
                 break;
             }
-            // [VRAIS TICKETS 2026-11-20 soir] « maison » seul trouvait « Sauce Fromagère maison » (recherche
-            // « contient ») : le tiramisu partait en cuisine sous le nom d'une sauce. Un mot qui qualifie
-            // sans nommer ne désigne jamais un produit.
-            if (self::queDesQualificatifs($candidat)) {
-                continue;
-            }
-            $id = $this->catalog->resolveItemId($candidat);
+            $id = $this->produitExact(implode(' ', array_slice($mots, $i)));
             if ($id !== null) {
                 return [$id, $estMenu];
             }
         }
 
-        // Le produit EN TÊTE, qualificatif derrière : « Tiramisu maison » → « Tiramisu ».
-        for ($i = count($mots) - 1; $i >= 1; $i--) {
-            $candidat = trim(implode(' ', array_slice($mots, 0, $i)));
-            if (mb_strlen($candidat) < 3 || self::queDesQualificatifs($candidat)) {
-                continue;
-            }
-            $id = $this->catalog->resolveItemId($candidat);
-            if ($id !== null) {
-                return [$id, $estMenu];
+        for ($retires = 1; $retires <= $devant + $derriere; $retires++) {
+            for ($i = min($devant, $retires); $i >= 0; $i--) {
+                $j = $retires - $i;
+                if ($j > $derriere || $i + $j >= count($mots)) {
+                    continue;
+                }
+                $candidat = trim(implode(' ', array_slice($mots, $i, count($mots) - $i - $j)));
+                // « maison » seul trouvait « Sauce Fromagère maison » (recherche « contient »).
+                if (mb_strlen($candidat) < 3 || self::queDesQualificatifs($candidat)) {
+                    continue;
+                }
+                $id = $this->catalog->resolveItemId($candidat);
+                if ($id !== null) {
+                    return [$id, $estMenu];
+                }
             }
         }
 
         return [null, $estMenu];
+    }
+
+    /** L'article dont le nom est EXACTEMENT celui-ci (casse, accents et tirets ignorés), jamais « contient ». */
+    private function produitExact(string $nom): ?int
+    {
+        $cle = static fn (string $s): string => trim((string) preg_replace('/[^a-z0-9]+/', ' ', strtolower(\Illuminate\Support\Str::ascii($s))));
+        $voulu = $cle($nom);
+        if (mb_strlen($voulu) < 3) {
+            return null;
+        }
+        foreach (Item::query()->withoutGlobalScope(BranchScope::class)->get(['id', 'name']) as $item) {
+            if ($cle((string) $item->name) === $voulu) {
+                return (int) $item->id;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -478,13 +518,13 @@ final class UberPhotoOrderMapper
     }
 
     /** Mots qui qualifient un produit sans le nommer (« maison », « gourmand », « original »…). */
-    private static function queDesQualificatifs(string $candidat): bool
+    private static function queDesQualificatifs(string $candidat, array $enPlus = []): bool
     {
         $mots = preg_split('/\s+/', strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', ' ', \Illuminate\Support\Str::ascii($candidat))))) ?: [];
         $qualificatifs = ['maison', 'gourmand', 'gourmande', 'ultra', 'original', 'originale', 'classique', 'nouveau',
             'nouvelle', 'special', 'speciale', 'signature', 'extra', 'xl', 'maxi', 'et', 'le', 'la', 'les',
             'du', 'de', 'des', 'au', 'aux', 'a', 'avec', 'en', 'fait', 'faite', 'frais', 'fraiche', 'croustillant', 'fondant'];
 
-        return array_diff(array_filter($mots, static fn (string $m): bool => $m !== ''), $qualificatifs) === [];
+        return array_diff(array_filter($mots, static fn (string $m): bool => $m !== ''), $qualificatifs, $enPlus) === [];
     }
 }
