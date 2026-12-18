@@ -192,6 +192,8 @@ const V1_PRIMARY_SIDEBAR_MENUS = Object.freeze([
     Object.freeze({ url: 'storefront', language: 'storefront', icon: 'fa-solid fa-store' }),
     // [REMARQUES CLIENTS 2026-11-22] Remarques laissées par les clients du site (lecture seule) — même porte que l'API (`settings`).
     Object.freeze({ url: 'customer-feedback', language: 'customer_feedback', icon: 'fa-solid fa-comment-dots' }),
+    // [SUIVI COMMANDES 2026-12-18] Espace du responsable : toutes les commandes, même annulées (lecture seule) — même porte que l'API (`settings`).
+    Object.freeze({ url: 'suivi-commandes', language: 'suivi_commandes', icon: 'fa-solid fa-clipboard-list' }),
     /*
      * [ROUE 2026-08-13 · propriétaire : « accès admin caisse »] Les écrans de la roue existaient
      * et fonctionnaient, mais aucun lien n'y menait depuis le back-office.
@@ -238,6 +240,8 @@ const MENU_URL_TO_PERMISSION_URL = Object.freeze({
     storefront: 'settings',
     // [REMARQUES CLIENTS 2026-11-22] Même porte que l'API (`permission:settings`).
     'customer-feedback': 'settings',
+    // [SUIVI COMMANDES 2026-12-18] Même porte que l'API (`permission:settings`) : jamais dans le menu d'un compte de caisse.
+    'suivi-commandes': 'settings',
     // [ETIQUETTES 2026-10-16] Même gate que la caisse — voir l'entrée de menu.
     labels: 'pos-orders',
     'labels/orders': 'pos-orders',

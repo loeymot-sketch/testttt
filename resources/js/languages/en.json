@@ -610,6 +610,7 @@
         "uber_photo": "Uber order (photo)",
         "storefront": "App storefront",
         "customer_feedback": "Customer feedback",
+        "suivi_commandes": "Order tracking",
         "labels": "Labels",
         "labels_orders": "Order labels",
         "labels_dlc": "Shelf-life (DLC) labels",

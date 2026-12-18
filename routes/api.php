@@ -1063,6 +1063,16 @@ Route::prefix('admin')->name('admin.')->middleware(['installed', 'apiKey', 'auth
         Route::delete('/item/{offer}/{offerItem}', [OfferItemController::class, 'destroy']);
     });
 
+    // [SUIVI COMMANDES 2026-12-18] Espace du patron : toutes les commandes (en cours, annulées, supprimées),
+    // contenu + totaux + jour par jour + journal inviolable. Lecture seule ; deux portes : `permission:settings` PUIS code PIN (serveur).
+    Route::prefix('suivi-commandes')->name('suivi-commandes.')->group(function () {
+        $c = \App\Http\Controllers\Admin\SuiviCommandesController::class;
+        Route::post('/deverrouiller', [$c, 'deverrouiller'])->name('deverrouiller');
+        Route::post('/verrouiller', [$c, 'verrouiller'])->name('verrouiller');
+        Route::get('/journal', [$c, 'journal'])->name('journal');
+        Route::get('/', [$c, 'index'])->name('index');
+    });
+
     // [REMARQUES CLIENTS 2026-11-22] Remarques laissées sur le site — lecture seule, porte `permission:settings`
     // (constructeur du contrôleur), isolation par branche (BranchScope du modèle).
     Route::get('customer-feedback', [\App\Http\Controllers\Admin\CustomerFeedbackController::class, 'index'])->name('customer-feedback.index');
