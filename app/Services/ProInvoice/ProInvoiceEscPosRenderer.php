@@ -53,7 +53,7 @@ class ProInvoiceEscPosRenderer
         }
         $out .= $this->rule($w);
 
-        // ── Titre + numéro + dates ─────────────────────────────────────────────
+        // ── Titre + numéro + date ──────────────────────────────────────────────
         $out .= E::textSize(2, 2);
         $out .= E::bold(true);
         $out .= $this->wrap('FACTURE', (int) floor($w / 2));
@@ -70,8 +70,6 @@ class ProInvoiceEscPosRenderer
 
         $out .= E::alignLeft();
         $out .= E::feed(1);
-        $issued = ($invoice->created_at ?? now())->format('d/m/Y H:i');
-        $out .= $this->kv('Date facture', $issued, $w);
         $out .= $this->kv('Prestation du', $invoice->service_date?->format('d/m/Y') ?? '', $w);
 
         // ── Client : seulement ce qui est renseigné ────────────────────────────

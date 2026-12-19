@@ -360,6 +360,9 @@ class ProInvoiceTest extends TestCase
         $this->assertStringContainsString('18,00', $html);
         $this->assertStringNotContainsString('ANNULÉE', $html);
         $this->assertStringNotContainsString('à compléter dans les réglages', $html);
+        // Propriétaire 2026-12-19 : une seule date sur la facture, celle de la prestation.
+        $this->assertStringContainsString('Date de la prestation : '.now()->subDay()->format('d/m/Y'), $html);
+        $this->assertStringNotContainsString('Date de facture', $html);
     }
 
     public function test_missing_seller_legal_fields_show_a_placeholder_never_an_invented_value(): void
@@ -488,6 +491,8 @@ class ProInvoiceTest extends TestCase
         $this->assertStringContainsString('18,00 €', $texte);
         $this->assertStringContainsString('hors ticket de caisse', $texte);
         $this->assertStringContainsString('Merci de livrer au bureau', $texte);
+        $this->assertStringContainsString('Prestation du', $texte);
+        $this->assertStringNotContainsString('Date facture', $texte);
         foreach (explode("\n", $texte) as $ligne) {
             $this->assertLessThanOrEqual(42, mb_strlen(rtrim($ligne, "\r")), 'ligne trop large : '.$ligne);
         }

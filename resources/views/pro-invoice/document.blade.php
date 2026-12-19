@@ -1,6 +1,7 @@
 {{--
     [FACTURE PRO 2026-11-14 · propriétaire] Document A4 d'une facture pro, imprimé depuis la caisse
-    (iframe + impression du navigateur). Mentions de l'article 242 nonies A du CGI.
+    (iframe + impression du navigateur). Mentions de l'article 242 nonies A du CGI, SAUF la date
+    d'émission : retirée le 2026-12-19 sur demande du propriétaire (seule la prestation est datée).
 
     HORS TICKET DE CAISSE : ce document n'est pas une vente certifiée NF525 et le dit en toutes
     lettres. L'identité du vendeur vient des réglages ; un champ absent s'affiche « à compléter
@@ -15,7 +16,6 @@
     $unitHt = $htCents % $qty === 0
         ? number_format($htCents / $qty / 100, 2, ',', "\u{202F}")
         : number_format($htCents / $qty / 100, 4, ',', "\u{202F}");
-    $issued = $invoice->created_at ?? now();
     $cancelled = $invoice->cancelled_at !== null;
 @endphp
 <!DOCTYPE html>
@@ -78,7 +78,6 @@
         <div class="doc">
             <h1>FACTURE</h1>
             <p class="num">N° {{ $invoice->number }}</p>
-            <p>Date de facture : {{ $issued->format('d/m/Y') }}</p>
             <p>Date de la prestation : {{ $invoice->service_date?->format('d/m/Y') }}</p>
         </div>
     </header>
