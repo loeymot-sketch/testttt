@@ -1,0 +1,176 @@
+{
+ "wave": "UBER",
+ "round": 4,
+ "states_reviewed": 10,
+ "findings": [
+  {
+   "id": "UBER-001",
+   "state_artifact": "round-4/1280-kds-cartes.txt ; 1280-papier.txt",
+   "category": "numeric_integrity",
+   "severity": "P2",
+   "evidence": "CONSTATÉ À NOUVEAU (U7377) : le papier met en bas « 1 Oasis Tropical, 1 Oasis Tropical, 2 Fanta Orange, 1 Coca-Cola 33cl » ; la carte cuisine les garde sous chaque menu (« ▸ 1× Oasis Tropical » ×2, « ▸ 1× Fanta Orange », « ▸ 1× Coca-Cola 33cl »). Par rapport au tour 3, kds-cartes.txt ne diffère que par le numéro et le chrono.",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 4
+  },
+  {
+   "id": "UBER-002",
+   "state_artifact": "round-4/1280-05-kds.png",
+   "category": "empty_state",
+   "severity": "P2",
+   "evidence": "CONSTATÉ À NOUVEAU sur 1280-05-kds.png : une seule carte (U7377), 3/4 de l'écran vides, coupure sous « 2× Tacos | Tender | ALG » ; « MENU : MAY », « ▸ 1× Fanta Orange » et tout le « CHICKEN BURGER | AME / MENU : KTP / ▸ 1× Coca-Cola 33cl » restent invisibles sans défiler, sans compteur. Toujours candidat P1 pour le propriétaire.",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 4
+  },
+  {
+   "id": "UBER-003",
+   "state_artifact": "round-4/390-05-kds.png",
+   "category": "text_truncation",
+   "severity": "P2",
+   "evidence": "CONSTATÉ À NOUVEAU sur 390-05-kds.png : 2 cartes (U7377, U8889) d'environ 70 px de large, « Sully D. » écrit une lettre par ligne, numéros tronqués (« U73… », « U88… »), aucun produit lisible.",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 4
+  },
+  {
+   "id": "UBER-004",
+   "state_artifact": "round-4/390-01-ecran-vide.png ; 390-02-photo-choisie.png ; 390-03-apercu.png ; 390-04-envoye.png",
+   "category": "element_overlap",
+   "severity": "P2",
+   "evidence": "CONSTATÉ À NOUVEAU sur les 4 PNG à 390 px : le nom du client est absent de toutes les lignes, le numéro chevauche la cuisson (« #E2E128047377 » sur « 3Cordon »), « 3Cordon » et « 6Nug » se touchent, l'heure sort de la carte (« 21:25 » → « 21:2 »).",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 4
+  },
+  {
+   "id": "UBER-005",
+   "state_artifact": "round-4/1280-04-envoye.png ; 390-04-envoye.png",
+   "category": "empty_state",
+   "severity": "P2",
+   "evidence": "CONSTATÉ À NOUVEAU : « à valider #D21NV 21:13 », « #D20NV 21:12 », « #V20NV 05:21 » et « illisible 05:19 » (d'autres jours, sans date) restent dans « Commandes du service ». Les deux « illisible » les plus anciens ont simplement été poussés hors des 20 lignes par les commandes du tour (DOM 1280-04 : seul changement d'une liste à l'autre).",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 4
+  },
+  {
+   "id": "UBER-006",
+   "state_artifact": "round-4/1280-papier.txt ; 390-papier.txt",
+   "category": "text_truncation",
+   "severity": "P2",
+   "evidence": "CONSTATÉ À NOUVEAU : 1280-papier.txt est identique au tour 3 à deux lignes près (U7377, 21:25). On lit toujours « MENU ENFANT NUGGETS » / « | KTP » / « MENU : KTP » ; le 2e bandeau commence par une barre.",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 4
+  },
+  {
+   "id": "UBER-007",
+   "state_artifact": "round-4/1280-01-ecran-vide.png ; 1280-04-envoye.png ; 390-01-ecran-vide.png",
+   "category": "color_contrast",
+   "severity": "P2",
+   "evidence": "CONSTATÉ À NOUVEAU : blanc sur vert #06C167 pour « Photographier le ticket », « Reprendre la photo » et « Ticket suivant » ; « en cuisine » vert sur blanc ; heure gris clair.",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 4
+  },
+  {
+   "id": "UBER-011",
+   "state_artifact": "round-4/1280-kds-cartes.txt",
+   "category": "numeric_integrity",
+   "severity": "P3",
+   "evidence": "CONSTATÉ À NOUVEAU : KDS « TIR », papier « Tiramisu ».",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 4
+  },
+  {
+   "id": "UBER-012",
+   "state_artifact": "round-4/1280-papier.txt",
+   "category": "visual_hash_drift",
+   "severity": "P3",
+   "evidence": "CONSTATÉ À NOUVEAU : pied du papier hétérogène (« 1 Oasis Tropical » ×2 non additionnés, en petit ; « Tiramisu » et « Oasis Tropical 33cl » en grand, sans quantité).",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 4
+  },
+  {
+   "id": "UBER-013",
+   "state_artifact": "round-4/1280-03-apercu.png",
+   "category": "visual_hash_drift",
+   "severity": "P3",
+   "evidence": "CONSTATÉ À NOUVEAU : boissons du bandeau « EN BAS DU TICKET » en bleu lien.",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 4
+  },
+  {
+   "id": "UBER-015",
+   "state_artifact": "round-4/1280-04-envoye.png ; rapport.json",
+   "category": "numeric_integrity",
+   "severity": "P2",
+   "evidence": "CONSTATÉ À NOUVEAU : 1280-04-envoye.png affiche 15 lignes « en cuisine » (20:30 à 21:25), alors que rapport.json donne kds.cartes = 1 à 1280 et 2 à 390.",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 2,
+   "rounds_open": 3
+  },
+  {
+   "id": "UBER-016",
+   "state_artifact": "round-4/1280-kds-cartes.txt ; 1280-papier.txt ; rapport.json",
+   "category": "numeric_integrity",
+   "severity": "P2",
+   "evidence": "CONSTATÉ À NOUVEAU : le papier affiche « 2 Fanta Orange » ; le KDS affiche « 2× / Tacos | Tender | ALG / MENU : MAY / ▸ / 1× Fanta Orange » ; rapport.json fanta_x2 = false aux deux largeurs. La cause est inchangée (kdsSymbolic.js:712-714 contre KitchenTicketSymbolicFormatter.php:1066).",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 3,
+   "rounds_open": 2
+  },
+  {
+   "id": "UBER-017",
+   "state_artifact": "round-4/rapport.json",
+   "category": "audit_integrity",
+   "severity": "P3",
+   "evidence": "NOUVEAU, OUTILLAGE (antérieur, remarqué à ce tour). La liste rapport.json « arbre_modifie » est incomplète. `git status` montre aussi MODIFIÉS resources/js/components/admin/kitchenDisplaySystem/KdsOrderLine.vue (+16/-10) et KitchenDisplaySystemComponent.vue, tous deux datés de 02:46, donc avant le tour 2. Le diff de KdsOrderLine.vue fait passer suppléments et notes « en blanc sur cadre rouge #A91B1B, 26 px / 29 px » : c'est exactement le bandeau rouge « Boursin » et « [Sans oignons] » visible sur 1280-05-kds.png. Le KDS mesuré depuis le tour 2 dépend donc de modifications non commitées que le rapport ne déclare pas. Le bundle servi (public/js/app.js, 19:53) est postérieur à ces sources. Ce constat n'invalide aucun constat produit, mais il nuance la clôture d'UBER-010.",
+   "fix_hint": "Remplacer le filtre d'arbre_modifie par `git status --porcelain -- app resources` complet, plus l'empreinte du bundle servi (shasum public/js/app.js).",
+   "status": "open",
+   "first_seen_round": 4,
+   "rounds_open": 1
+  }
+ ],
+ "summary": {
+  "P0": 0,
+  "P1": 0,
+  "P2": 9,
+  "P3": 4,
+  "open_P0": 0,
+  "open_P1": 0,
+  "open_P2": 9,
+  "open_P3": 4
+ },
+ "round_to_round_closures": {
+  "UBER-001": "FAIL",
+  "UBER-002": "FAIL",
+  "UBER-003": "FAIL",
+  "UBER-004": "FAIL",
+  "UBER-005": "FAIL",
+  "UBER-006": "FAIL",
+  "UBER-007": "FAIL",
+  "UBER-011": "FAIL",
+  "UBER-012": "FAIL",
+  "UBER-013": "FAIL",
+  "UBER-015": "FAIL",
+  "UBER-016": "FAIL"
+ },
+ "verdict": "GREEN",
+ "notes": "Tour 4, contrôle de convergence, lecture seule. J'ai rouvert les 10 PNG ; les papiers, kds-cartes, aperçus et tickets ont été comparés au tour 3 par diff. Papier : seules changent les lignes 7 (U0732 → U7377 / U4402 → U8889) et 10 (heure). kds-cartes : seuls changent le numéro et le chrono. Aperçu (zone de la commande) : identique. Ticket injecté : items identiques. Listes du service : 2 lignes du tour 3 ajoutées et 2 « illisible » anciennes sorties. Réseau : 0 réponse ≥ 400. Console : 4 × :9100/health et 2 × :9101/health. Les 6 exigences restent RESPECTÉES sur le papier, et CUISSON « 5K 2P 1Chick 3Cordon 6Nug 6Tender 9F » est identique sur les 4 surfaces. CONSTATS PRODUIT OUVERTS : tour 3 = {001 P2, 002 P2, 003 P2, 004 P2, 005 P2, 006 P2, 007 P2, 011 P3, 012 P3, 013 P3, 015 P2, 016 P2} ; tour 4 = même ensemble, mêmes identifiants, mêmes sévérités. P0 + P1 = 0. Seul ajout : UBER-017, constat d'OUTILLAGE (P3, liste de fichiers modifiés incomplète), sans effet sur l'ensemble produit. CONVERGENCE : OUI."
+}

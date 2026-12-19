@@ -86,6 +86,18 @@
         <span class="kds-card__cuisson-value keep-latin">{{ cuissonTexte }}</span>
       </div>
 
+      <!-- [PAYÉ / NON PAYÉ + NUMÉRO CLIENT 2026-12-02 · propriétaire] Sur LEUR ligne : dans la ligne du haut, la mention écrasait
+           « En ligne » (cassé en deux) et coupait la pastille « Allergie » (constaté à l'écran). Uber est réglé chez Uber. -->
+      <div v-if="reglement || order.ticket_code" class="kds-card__infos">
+        <span
+          v-if="reglement"
+          class="kds-card__reglement"
+          :class="`kds-card__reglement--${reglement.cle}`"
+          :data-testid="`kds-card-reglement-${order.id}`"
+        >{{ reglement.texte }}</span>
+        <span v-if="order.ticket_code" class="kds-card__ticket-client keep-latin" :data-testid="`kds-card-ticket-${order.id}`">Ticket client {{ order.ticket_code }}</span>
+      </div>
+
       <!-- main row: queue number + elapsed -->
       <div class="kds-card__main">
         <div class="kds-card__queue keep-latin">
@@ -120,10 +132,12 @@
     <!-- KDS-R1-05 heal: tabindex=0 + role=region + aria-label = Safari keyboard accessibility
          on scrollable overflow:auto region (axe-core 'scrollable-region-focusable' serious). -->
     <div
+      ref="corps"
       class="kds-card__body"
       tabindex="0"
       role="region"
       :aria-label="$t('label.kds_card_body_aria', { queue: order.queue_number || order.id })"
+      @scroll.passive="planifierMesure"
     >
       <!-- [Sprint 2A DEL-3 2026-05-16] Delivery block — only renders when
            the order is destined for delivery AND the backend has populated
@@ -151,7 +165,7 @@
           <span class="kds-card__delivery-text">{{ customerPhone }}</span>
         </a>
       </div>
-      <template v-for="(item, idx) in displayItems" :key="item.id || idx">
+      <template v-for="({ item, lines }, idx) in cuisine.produits" :key="item.id || idx">
         <div class="kds-card__item-block">
           <!-- [F-03 AUDIT CUISINIER 2026-08-01 · P1] Produit passé « 86 » PENDANT la
                préparation : le badge existait sur l'écran legacy mais avait disparu du
@@ -161,13 +175,40 @@
             {{ $t('pos.stock_rupture_alert', { name: item.item_name || item.name || '' }) }}
           </div>
           <KdsOrderLine
-            v-for="(line, li) in renderItemLines(item)"
+            v-for="(line, li) in lines"
             :key="li"
             :line="line"
           />
         </div>
       </template>
+      <!-- [BOISSONS EN BAS 2026-12-02 · propriétaire] Comme sur le ticket : boissons et desserts tout en bas, pour ne rien oublier. -->
+      <div v-if="cuisine.totaux.length || cuisine.seuls.length" class="kds-card__item-block kds-card__enbas" :data-testid="`kds-card-enbas-${order.id}`">
+        <div class="kds-card__enbas-titre">BOISSONS / DESSERTS</div>
+        <KdsOrderLine v-for="(t, ti) in cuisine.totaux" :key="`t${ti}`" :line="{ type: 'menu_child', label: t }" />
+        <template v-for="({ item, lines }, si) in cuisine.seuls" :key="`s${item.id || si}`">
+          <div v-if="isItemOos(item)" class="kds-card__oos-badge" role="alert">
+            {{ $t('pos.stock_rupture_alert', { name: item.item_name || item.name || '' }) }}
+          </div>
+          <KdsOrderLine v-for="(line, li) in lines" :key="li" :line="line" />
+        </template>
+      </div>
       <div class="kds-card__body-fade"></div>
+      <!-- [CARTES COUPÉES 2026-11-22 · owner « corrige les cartes coupées »] Une longue commande
+           dépasse la hauteur de la carte : le reste défile DANS la carte, et le seul signal était
+           une barre grise de 8 px — invisible à 2 m (et absente sur un écran tactile). Un vrai
+           Uber du 21/11 cachait ainsi un Chicken Burger À CUIRE sous le pli. Ce bandeau dit
+           combien de produits sont cachés et fait défiler la carte au toucher ; il disparaît
+           quand tout est visible. Sticky : il reste collé au bas de la zone visible. -->
+      <button
+        v-if="produitsCaches > 0"
+        type="button"
+        class="kds-card__suite"
+        :data-testid="`kds-card-suite-${order.id}`"
+        @click.stop="voirLaSuite"
+      >
+        <span aria-hidden="true">▼</span>
+        {{ libelleSuite }}
+      </button>
     </div>
 
     <!-- FOOTER — bump CTA + (when awaiting counter encashment) a NON-blocking note -->
@@ -179,7 +220,7 @@
          "MUST NOT bump" gate was UI-only — the server never blocked it; comment was inaccurate.)
          For paid orders the note is hidden and only the CTA shows (unchanged). -->
     <div
-      v-if="isCashPending"
+      v-if="isCashPending && !tablette"
       class="kds-card__cash-pending kds-card__cash-pending--note"
       role="status"
       :aria-label="$t('label.kds_card_cash_pending_aria')"
@@ -195,7 +236,9 @@
          [KDS-REPRINT 2026-07-13] Le bouton 🖨️ émet 'reprint' (réimpression MANUELLE)
          indépendamment du CTA : @click.stop empêche le bubbling vers le CTA / la carte,
          et l'action côté orchestrateur ignore le toggle auto + la dé-dup. -->
-    <div class="kds-card__footer">
+    <!-- [KDS-TABLETTE 2026-10-19 · owner] Poste tablette : ni « Prêt » ni réimpression — la
+         validation se fait sur le grand écran ; ici, chaque pixel va à la lecture de la commande. -->
+    <div v-if="!tablette" class="kds-card__footer">
       <button
         type="button"
         class="kds-card__cta"
@@ -235,7 +278,8 @@
 <script>
 import KdsOrderLine from './KdsOrderLine.vue';
 import { orderHasAnyAllergen } from '../../../helpers/kdsCustomization.js';
-import { renderItemSymbolic, cuissonForOrder } from '../../../helpers/kdsSymbolic.js';
+import { cuissonForOrder, organiserCuisine, renderItemSymbolic } from '../../../helpers/kdsSymbolic.js';
+import paymentStatusEnum from '../../../enums/modules/paymentStatusEnum';
 // [T-KDS-MENU-DOUBLON 2026-08-19 · GOAL owner] Repli des lignes de formule
 // déjà décrites sous leur produit parent — voir helpers/kdsBundledAddons.js.
 import { collapseBundledAddonItems } from '../../../helpers/kdsBundledAddons.js';
@@ -295,9 +339,41 @@ export default {
             type: Boolean,
             default: false,
         },
+        // [KDS-TABLETTE 2026-10-19] Fiche compacte, sans pied (pas de « Prêt », pas de réimpression).
+        tablette: {
+            type: Boolean,
+            default: false,
+        },
     },
     emits: ['ready', 'reprint'],
+    data() {
+        return {
+            // Nombre de produits (blocs) entièrement ou partiellement sous le pli de la carte.
+            produitsCaches: 0,
+        };
+    },
+    mounted() {
+        this.planifierMesure();
+        if (typeof ResizeObserver === 'function' && this.$refs.corps) {
+            // La hauteur de la carte change avec la grille (4/6/8 colonnes), la fenêtre et les
+            // polices qui finissent de charger : on remesure à chaque changement de taille.
+            this._observateur = new ResizeObserver(() => this.planifierMesure());
+            this._observateur.observe(this.$refs.corps);
+        }
+    },
+    updated() {
+        // Une ligne ajoutée / retirée (commande modifiée, rupture) change ce qui dépasse.
+        this.planifierMesure();
+    },
+    beforeUnmount() {
+        if (this._observateur) this._observateur.disconnect();
+        if (this._mesureRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._mesureRaf);
+    },
     computed: {
+        libelleSuite() {
+            const n = this.produitsCaches;
+            return `${n} produit${n > 1 ? 's' : ''} de plus`;
+        },
         /**
          * [T-KDS-MENU-DOUBLON 2026-08-19 · GOAL owner] Lignes réellement affichées
          * au cuisinier.
@@ -313,6 +389,18 @@ export default {
          */
         displayItems() {
             return collapseBundledAddonItems((this.order && this.order.order_items) || []);
+        },
+        /** Produits d'abord, boissons et desserts en bas (jumeau du ticket imprimé). */
+        cuisine() {
+            return organiserCuisine(this.displayItems);
+        },
+        reglement() {
+            if (String(this.order?.source_surface || '').toLowerCase().startsWith('uber')) return null;
+            if (this.order?.payment_status === undefined || this.order?.payment_status === null) return null;
+            const etat = Number(this.order.payment_status);
+            if (etat === paymentStatusEnum.PAID) return { cle: 'paye', texte: 'PAYÉ' };
+            // Remboursée ou autre état : ne rien affirmer.
+            return etat === paymentStatusEnum.UNPAID || etat === paymentStatusEnum.PENDING_COUNTER ? { cle: 'impaye', texte: 'NON PAYÉ' } : null;
         },
         // [REMETTRE-EN-PRÉPARATION 2026-08-13] Le bouton « remettre en préparation » n'a de sens
         // que sur une commande déjà déclarée prête. On lit l'état dérivé du statut plutôt que le
@@ -431,7 +519,7 @@ export default {
             // vient désormais de la rangée 1fr pleine hauteur (KDS-3CARDS) ; le corps interne
             // est déjà flex (kds-card__body flex:1) donc le CTA reste collé en bas.
             return {
-                border: `3px solid ${this.borderColor}`,
+                border: `${this.tablette ? 2 : 3}px solid ${this.borderColor}`,
                 // [KDS-UI-MULTI 2026-08-07] `container-type` est posé EN LIGNE, pas en CSS :
                 // le minifieur de la chaîne de build le SUPPRIME silencieusement de la feuille
                 // (vérifié dans le bundle servi : `13cqw` présent, `container-type` absent).
@@ -449,6 +537,7 @@ export default {
                 // [K2-KDS 2026-07-05] Owner : fiche en JAUNE dès qu'il y a un supplément payant
                 // → le cuisinier repère immédiatement les commandes « à extra ».
                 'kds-card--has-supplements': this.hasSupplements,
+                'kds-card--tablette': this.tablette,
             };
         },
         /**
@@ -472,7 +561,7 @@ export default {
             const items = (this.order && this.order.order_items) || [];
             return items.some((item) => {
                 try {
-                    return this.renderItemLines(item).some((l) => l && l.type === 'supplement');
+                    return renderItemSymbolic(item).lines.some((l) => l && l.type === 'supplement');
                 } catch (e) {
                     return false;
                 }
@@ -557,11 +646,6 @@ export default {
                 return false;
             }
         },
-        renderItemLines(item) {
-            // [KITCHEN-SYMBOLS 2026-06-28] Owner: the kitchen reads symbolic codes
-            // (G | SANDWICH | P | STO | SAM), not full prose. See kdsSymbolic.js.
-            return renderItemSymbolic(item).lines;
-        },
         onCta() {
             // [GOAL-2026-05-30 D1] No payment gate — the chef may bump an unpaid (PENDING_COUNTER)
             // order; the "non encaissé" note stays visible and the cashier collects it later.
@@ -573,7 +657,57 @@ export default {
             this.$emit('ready', this.order.id);
             setTimeout(() => { this._ctaInFlight = false; }, 1200);
         },
+        /** Une mesure par image au plus : le défilement envoie des dizaines d'événements. */
+        planifierMesure() {
+            if (this._mesureRaf) return;
+            const raf = typeof requestAnimationFrame === 'function'
+                ? requestAnimationFrame
+                : (fn) => setTimeout(fn, 16);
+            this._mesureRaf = raf(() => {
+                this._mesureRaf = null;
+                this.mesurerProduitsCaches();
+            });
+        },
+        /**
+         * Compte les produits dont le BAS dépasse la zone visible de la carte (moins la place du
+         * bandeau lui-même, qui recouvre le bas). Un produit coupé à moitié compte : sa sauce ou
+         * son supplément peut être justement la partie cachée.
+         */
+        mesurerProduitsCaches() {
+            const corps = this.$refs.corps;
+            if (!corps) return;
+            const auFond = corps.scrollHeight - corps.scrollTop - corps.clientHeight <= 2;
+            if (corps.scrollHeight <= corps.clientHeight + 2 || auFond) {
+                this.produitsCaches = 0;
+                return;
+            }
+            const bandeau = corps.querySelector('.kds-card__suite');
+            const limite = corps.getBoundingClientRect().bottom - (bandeau ? bandeau.offsetHeight : 0);
+            const blocs = corps.querySelectorAll('.kds-card__item-block');
+            let caches = 0;
+            blocs.forEach((b) => {
+                if (b.getBoundingClientRect().bottom > limite + 1) caches += 1;
+            });
+            // Le contenu dépasse mais aucun bloc n'est compté (dernier bloc coupé de 1 px, bloc
+            // livraison) : on signale quand même qu'il reste quelque chose à lire.
+            this.produitsCaches = Math.max(caches, 1);
+        },
+        voirLaSuite() {
+            const corps = this.$refs.corps;
+            if (!corps) return;
+            const reduit = typeof window !== 'undefined' && window.matchMedia
+                && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const pas = Math.max(80, Math.round(corps.clientHeight * 0.8));
+            if (typeof corps.scrollBy === 'function') {
+                corps.scrollBy({ top: pas, behavior: reduit ? 'auto' : 'smooth' });
+            } else {
+                corps.scrollTop += pas;
+            }
+            this.planifierMesure();
+        },
         onCardKeydownEnter() {
+            // Poste tablette : aucune validation ici (le bouton n'existe pas, la touche non plus).
+            if (this.tablette) return;
             this.onCta();
         },
     },
@@ -648,7 +782,7 @@ export default {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 26px;
+    height: 32px; /* à 26 px la pastille « Allergie » (32 px) débordait sur le bandeau de cuisson */
     padding: 6px 12px 0;
 }
 .kds-card__shortcut {
@@ -904,9 +1038,19 @@ export default {
     background: rgba(0, 0, 0, 0.04);
     border-radius: 4px;
 }
+/* [SÉPARATIONS 2026-12-02 · propriétaire] Chaque produit se détache : trait franc entre deux produits. */
 .kds-card__item-block {
-    border-top: 1px solid #F3F4F6;
+    border-top: 3px dashed #6B7280;
+    padding: 4px 0;
 }
+.kds-card__enbas { border-top: 4px solid #111827; background: #F3F4F6; border-radius: 0 0 8px 8px; }
+.kds-card__enbas-titre { font-size: 15px; font-weight: 900; letter-spacing: .04em; color: #111827; padding: 2px 10px 0; }
+.kds-card__reglement { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; font-size: 13px; font-weight: 900; white-space: nowrap; }
+.kds-card__reglement--paye { background: #DCFCE7; color: #14532D; }
+.kds-card__reglement--impaye { background: #B91C1C; color: #FFFFFF; }
+.kds-card__infos { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; }
+.kds-card__ticket-client { font-size: 14px; font-weight: 700; color: #374151; white-space: nowrap; }
+.kds-card__enbas :deep(.kds-line__menu-child) { font-size: 22px; font-weight: 800; color: #111827; }
 .kds-card__item-block:first-child {
     border-top: none;
 }
@@ -999,6 +1143,37 @@ export default {
        scrollbar now visible, the fade is decorative only. */
     height: 8px;
     background: linear-gradient(to top, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+}
+
+/* [CARTES COUPÉES 2026-11-22] Bandeau « ▼ N produits de plus » : collé au bas de la zone
+   visible, pleine largeur, blanc sur noir (17:1), lisible à 2 m. Il ne se confond ni avec un
+   supplément (cadre noir étroit) ni avec une note (rouge) : bord supérieur orange Cayenne. */
+.kds-card__suite {
+    position: sticky;
+    /* −4 px = la marge intérieure basse du corps : sans ça, 4 px de la ligne cachée (un
+       supplément rouge) dépassaient sous le bandeau. */
+    bottom: -4px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: calc(100% + 32px);
+    margin: 6px -16px 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 0;
+    border-top: 4px solid #F4501E;
+    background: #111827;
+    color: #FFFFFF;
+    font-size: clamp(15px, 6.5cqw, 22px);
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+}
+.kds-card__suite:focus-visible {
+    outline: 3px solid #FFB800;
+    outline-offset: -3px;
 }
 
 /* [KDS-REPRINT 2026-07-13] Footer row: le CTA « Prêt » (flex:1) et le bouton
@@ -1098,16 +1273,94 @@ export default {
 }
 
 .kds-card--ready {
-    opacity: 0.7;
+    /* [GOAL #7 2026-10-02] `opacity: 0.7` délavait TOUT le texte de la fiche (17,7:1 → ~6,5:1) :
+       un état « prêt » ne doit pas être moins lisible. Repère conservé par un liseré gris. */
+    box-shadow: inset 0 0 0 2px #6B7280;
 }
 .kds-card--cancelled {
     background: rgba(254, 226, 226, 0.5);
 }
-/* [K2-KDS 2026-07-05] Owner : fiche JAUNE dès qu'il y a un supplément payant → repérable
-   immédiatement par le cuisinier. Liseré ambre + fond jaune clair (n'écrase pas le stripe/état). */
+/* [GOAL #7 2026-10-02] Fiche à supplément : le FOND JAUNE (#FEF9C3) est retiré — il rendait le
+   texte jaune illisible (2,7:1). Les suppléments se lisent désormais en blanc sur noir ; la fiche
+   garde un fond blanc et un liseré NOIR épais comme repère. */
 .kds-card--has-supplements {
-    background: #FEF9C3;
-    box-shadow: inset 0 0 0 3px #F59E0B;
+    background: #FFFFFF;
+    box-shadow: inset 0 0 0 3px #111827;
+}
+
+
+/* [KDS-TABLETTE 2026-10-19 · owner] FICHE COMPACTE — petite tablette (7-8") en paysage, second poste
+   (pain, sauces, crudités). On ne retire AUCUNE information de la commande (produits, suppléments,
+   sauces, crudités, notes, allergènes, gras et tailles inchangés) : on retire la mise en page autour.
+   Pied supprimé (le composant ne le rend plus), bandeau haut compacté, marges resserrées. */
+.kds-card--tablette {
+    border-radius: 8px;
+}
+.kds-card--tablette:hover {
+    transform: none;
+}
+.kds-card--tablette .kds-card__stripe {
+    height: 4px;
+}
+.kds-card--tablette .kds-card__meta {
+    height: 24px;
+    padding: 4px 8px 0;
+}
+.kds-card--tablette .kds-card__state-pill {
+    height: 20px;
+    padding: 0 7px;
+    font-size: 10px;
+}
+.kds-card--tablette .kds-card__source-chip {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 12px;
+}
+.kds-card--tablette .kds-card__allergen-pill {
+    height: 24px;
+    padding: 0 8px;
+    font-size: 14px;
+}
+.kds-card--tablette .kds-card__cuisson {
+    margin: 2px 8px 2px;
+    padding: 3px 8px;
+    border-radius: 6px;
+}
+.kds-card--tablette .kds-card__cuisson-value {
+    font-size: 20px;
+    font-size: clamp(14px, 6.5cqw, 26px);
+}
+.kds-card--tablette .kds-card__main {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px 4px;
+}
+.kds-card--tablette .kds-card__queue {
+    font-size: 30px;
+    font-size: clamp(22px, 9.5cqw, 40px);
+}
+.kds-card--tablette .kds-card__queue-prefix {
+    font-size: clamp(11px, 3.6cqw, 18px);
+}
+/* L'attente sur UNE ligne (« ATTENTE 10:46 ») au lieu de deux : ~14 px rendus à la commande. */
+.kds-card--tablette .kds-card__elapsed-wrap {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+}
+.kds-card--tablette .kds-card__elapsed {
+    font-size: 20px;
+    font-size: clamp(15px, 5.8cqw, 28px);
+}
+.kds-card--tablette .kds-card__elapsed-label {
+    font-size: clamp(8px, 2.4cqw, 11px);
+}
+.kds-card--tablette .kds-card__body {
+    padding: 2px 10px 6px;
+}
+.kds-card--tablette .kds-card__body::-webkit-scrollbar {
+    width: 6px;
 }
 
 @media (prefers-reduced-motion: reduce) {

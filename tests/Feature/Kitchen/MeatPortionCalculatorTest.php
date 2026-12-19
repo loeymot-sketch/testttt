@@ -77,8 +77,9 @@ class MeatPortionCalculatorTest extends TestCase
         $this->assertSame('1Cordon', $this->ligne('Bol Riz', ['Cordon Bleu']), 'Owner : « qu\'une seule » sur les bols.');
         $this->assertSame('1P', $this->ligne('Bol Riz', ['Poulet mariné']));
         $this->assertSame('1K', $this->ligne('Bol Riz', ['Viande Hachée']));
-        // Le fond de frites du bol n'est pas de la viande : il continue de compter sa portion.
-        $this->assertSame('1P 1F', $this->ligne('Bol Frites', ['Poulet mariné']));
+        // [OWNER 2026-11-22] Le fond de frites du bol consomme DEUX portions (« exactement deux frites,
+        // la grande frite pareil ») : 2F, plus 1F comme avant le 22/11.
+        $this->assertSame('1P 2F', $this->ligne('Bol Frites', ['Poulet mariné']));
 
         // La frontière : hors bol, rien ne change.
         $this->assertSame('2Cordon', $this->ligne('Tacos L', ['Cordon Bleu', 'Cordon Bleu']));

@@ -1,0 +1,26 @@
+{
+ "390": {
+  "scan": 200,
+  "confirm": 200,
+  "orderId": 10271,
+  "doublons": [
+   "Boisson peut-être lue deux fois : elle est déjà dans le menu « Terminator ». Si le client n'en a pris qu'une, appuyez sur Retirer."
+  ],
+  "enBas": "EN BAS DU TICKET · BOISSONS ET DESSERTS\n1 Oasis Tropical\n1 Oasis Tropical",
+  "papier": true,
+  "erreursConsole": 6,
+  "http4xx5xx": []
+ },
+ "1280": {
+  "scan": 200,
+  "confirm": 200,
+  "orderId": 10270,
+  "doublons": [
+   "Boisson peut-être lue deux fois : elle est déjà dans le menu « Terminator ». Si le client n'en a pris qu'une, appuyez sur Retirer."
+  ],
+  "enBas": "EN BAS DU TICKET · BOISSONS ET DESSERTS\n1 Oasis Tropical\n1 Oasis Tropical",
+  "papier": true,
+  "erreursConsole": 6,
+  "http4xx5xx": []
+ }
+}

@@ -19,6 +19,8 @@ class CDSOrderDetailsResource extends JsonResource
             'order_serial_no' => $this->order_serial_no,
             'token'        => $this->token,
             'queue_number' => $this->queue_number,
+            // [NUMÉRO CLIENT 2026-12-02] Le client en ligne ne connaît que son ticket : c'est lui que le mur appelle (pas une donnée personnelle).
+            'ticket_code'  => \App\Services\Orders\CustomerTicketCode::forOrder($this->resource),
             'order_type'   => $this->order_type,
             'status'       => $this->status,
         ];

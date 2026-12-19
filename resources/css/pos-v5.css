@@ -60,105 +60,189 @@
 }
 
 /* =============================================================================
-   2. OPERATOR BAR — bandeau hero "warm" (vs ancien gradient noir-bordeaux)
+   2. RUBAN DE LA CAISSE — une seule ligne (ancien bandeau « Commande rapide »)
+   -----------------------------------------------------------------------------
+   [CAISSE COMPACTE 2026-11-24 · propriétaire] « Deux lignes pour rien : agrandir au maximum l'espace. »
+   Mesuré avant, zoom caisse 0,9 compris : 252 px de haut à 1280×720, 209 px à 1366×768, 126 px à 1920×1080.
+   Après : un ruban d'une ligne. Chaque bouton porte son icône AU-DESSUS de son nom : 12 à 14 boutons tiennent
+   dans la largeur d'un écran 1280, sans rien cacher dans un menu, et la cible tactile gagne en hauteur.
+   Les règles portent trois classes : elles doivent l'emporter sur le style « scoped » de PosV5Button.
+   Si la largeur manque quand même (deux boutons facultatifs + petit écran), le ruban passe à la ligne :
+   un bouton ne disparaît jamais.
    ============================================================================= */
 
 .pos-v5-operator-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    container-type: inline-size;
+    container-name: ruban;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--pos-v5-space-5);
-    padding: var(--pos-v5-space-3) var(--pos-v5-space-5);
-    margin-bottom: var(--pos-v5-space-3);
+    gap: 4px 8px;
+    padding: 4px 8px;
+    margin-bottom: 6px;
     background: var(--pos-v5-bg-panel);
     border: 1px solid var(--pos-v5-border);
     border-left: 4px solid var(--pos-v5-brand-red);
-    border-radius: var(--pos-v5-radius-lg);
-    box-shadow: var(--pos-v5-shadow-md);
-    min-height: 80px;
-}
-
-.pos-v5-operator-bar__brand {
-    display: flex;
-    align-items: center;
-    gap: var(--pos-v5-space-3);
-    min-width: 0;
-}
-
-.pos-v5-operator-bar__crown {
-    width: 44px;
-    height: 44px;
     border-radius: var(--pos-v5-radius-md);
-    background: linear-gradient(135deg, var(--pos-v5-brand-red), var(--pos-v5-brand-red-dark));
-    color: var(--pos-v5-ink-on-red);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 22px;
-    box-shadow: var(--pos-v5-shadow-cta-soft);
-    flex-shrink: 0;
+    box-shadow: var(--pos-v5-shadow-sm);
+    min-height: 0;
 }
 
-.pos-v5-operator-bar__identity {
-    min-width: 0;
-}
-
-.pos-v5-operator-bar__eyebrow {
-    margin: 0;
-    font-size: var(--pos-v5-text-eyebrow);
-    font-weight: var(--pos-v5-weight-bold);
-    letter-spacing: var(--pos-v5-tracking-caps);
-    text-transform: uppercase;
-    color: var(--pos-v5-ink-soft);
-    line-height: 1;
-}
-
-.pos-v5-operator-bar__title {
-    margin: 4px 0 6px;
-    font-size: var(--pos-v5-text-h4);
-    line-height: var(--pos-v5-leading-tight);
-    font-weight: var(--pos-v5-weight-extrabold);
-    letter-spacing: var(--pos-v5-tracking-tight);
-    color: var(--pos-v5-ink);
-}
-
-.pos-v5-operator-bar__live {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--pos-v5-space-2);
+/* Le titre de la page reste lu par les lecteurs d'écran ; il n'occupe plus de place à l'écran. */
+.pos-ruban__titre {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }
 
 .pos-v5-operator-bar__actions {
     display: flex;
-    flex-shrink: 0;
+    flex: 0 1 auto;
     flex-wrap: wrap;
+    align-items: stretch;
+    gap: 4px 6px;
+    min-width: 0;
+}
+
+/* État du poste (articles du ticket, files hors ligne), poussé au bout du ruban. */
+.pos-v5-operator-bar__live {
+    display: flex;
+    flex-wrap: nowrap;
     align-items: center;
-    justify-content: flex-end;
-    gap: var(--pos-v5-space-2);
+    gap: 6px;
+    margin-left: auto;
 }
 
-/* [S2 2026-07-29] ≤1439px : le POS main (100% - 376px de panier) ne laisse plus
-   assez de place aux 2 clusters d'actions à côté du brand — la colonne
-   minmax(0,1fr) collapse à 0 et les titres se superposent (repro 1280×800).
-   On empile comme en mobile. */
-@media (max-width: 1439px) {
-    .pos-v5-operator-bar {
-        grid-template-columns: 1fr;
+/* Un bouton du ruban : icône au-dessus, nom dessous, pastille de compte à droite de l'icône. */
+.pos-ruban .pos-op-cluster__row .pos-v5-btn {
+    display: inline-grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    justify-items: center;
+    align-content: center;
+    column-gap: 3px;
+    row-gap: 3px;
+    min-width: 50px;
+    min-height: 46px;
+    padding: 4px 6px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.1;
+    white-space: nowrap;
+}
+.pos-ruban .pos-op-cluster__row .pos-v5-btn__icon {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    font-size: 18px;
+}
+.pos-ruban .pos-op-cluster__row .pos-v5-btn:has(.pos-v5-btn__badge) .pos-v5-btn__icon {
+    grid-column: 1;
+}
+.pos-ruban .pos-op-cluster__row .pos-v5-btn__badge {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 18px;
+    height: 18px;
+    margin-left: 0;
+    padding: 0 5px;
+    font-size: 11px;
+}
+.pos-ruban .pos-op-cluster__row .pos-v5-btn__label {
+    grid-column: 1 / -1;
+    grid-row: 2;
+}
+
+/* -----------------------------------------------------------------------------
+   Ruban MONTÉ DANS LA BARRE DU HAUT (emplacement `.caisse-ruban-entete`, entre le logo et le compte).
+   Il n'a plus de cadre à lui (celui de la barre suffit) et ne passe JAMAIS à la ligne : s'il ne tient pas,
+   la caisse le détecte (débordement de l'emplacement) et le redescend dans la page, où il peut se replier.
+   `container-type: normal` : dans la barre sa largeur vient de son contenu — un conteneur de requêtes
+   (confinement en largeur) la ramènerait à zéro.
+   ----------------------------------------------------------------------------- */
+.caisse-ruban-entete .pos-v5-operator-bar {
+    container-type: normal;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.caisse-ruban-entete .pos-ruban .pos-v5-operator-bar__actions,
+.caisse-ruban-entete .pos-ruban .pos-op-cluster,
+.caisse-ruban-entete .pos-ruban .pos-op-cluster__row {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+}
+/* Boutons serrés à 2 px dans la barre (ils ont chacun leur cadre) : de quoi accueillir « À encaisser » à 1280 px. */
+.caisse-ruban-entete .pos-ruban .pos-op-cluster__row {
+    gap: 2px;
+}
+.caisse-ruban-entete .pos-ruban .pos-v5-operator-bar__actions {
+    gap: 2px 4px;
+}
+.caisse-ruban-entete .pos-ruban .pos-v5-operator-bar__live {
+    flex-shrink: 0;
+    margin-left: 4px;
+}
+/* Cible tactile d'abord : 45 px CSS, soit 41 px à l'écran sous le zoom caisse (les anciens boutons en faisaient 36).
+   La barre du haut passe de 53 à 55 px à l'écran ; le ticket (posé à 57,6 px) et la page ne bougent pas. */
+.caisse-ruban-entete .pos-ruban .pos-op-cluster__row .pos-v5-btn {
+    min-height: 45px;
+    min-width: 46px;
+    padding: 2px 4px;
+}
+/* [Relecture adverse 2026-12-01] La pastille « Articles N » vit dans le ruban : sa largeur ne doit pas suivre le
+   nombre. Mesuré avant : à 1280 px le ruban faisait 927 px pour 926 de place ; au 10ᵉ article la pastille
+   s'élargissait, le ruban redescendait dans la page (57 px de grille perdus) et n'y remontait plus. */
+.pos-ruban .pos-ruban__articles {
+    min-width: 84px;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+/* Dans la barre du haut : 🛒 + le nombre, le mot « Articles » reste lu par les lecteurs d'écran. Les ~45 px gagnés
+   laissent entrer le bouton « À encaisser » qui apparaît quand un client de la borne attend : à 1280 px le ruban
+   ne fait plus de va-et-vient barre ↔ page (grille 163 → 388 → 163 px) en plein service. */
+.caisse-ruban-entete .pos-ruban .pos-ruban__articles {
+    min-width: 46px;
+}
+.caisse-ruban-entete .pos-ruban .pos-ruban__articles .pos-v5-stat__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+/* Dans la barre, le nom complet (« Suivi commandes », « Ouvrir tiroir »…) attend les grands écrans. */
+@media (min-width: 1700px) {
+    .caisse-ruban-entete .pos-ruban .pos-ruban__lib--court {
+        display: none;
     }
-    .pos-v5-operator-bar__actions {
-        width: 100%;
-        justify-content: flex-start;
+    .caisse-ruban-entete .pos-ruban .pos-ruban__lib--long {
+        display: inline;
     }
 }
 
-@media (max-width: 767px) {
-    .pos-v5-operator-bar {
-        grid-template-columns: 1fr;
-        gap: var(--pos-v5-space-3);
+/* Nom court par défaut (« Suivi », « Tiroir »…) ; le nom complet dès que le ruban a la place. */
+.pos-ruban__lib--long {
+    display: none;
+}
+@container ruban (min-width: 1180px) {
+    .pos-ruban__lib--court {
+        display: none;
     }
-    .pos-v5-operator-bar__actions {
-        width: 100%;
-        justify-content: flex-start;
+    .pos-ruban__lib--long {
+        display: inline;
     }
 }
 
@@ -249,63 +333,80 @@
 }
 
 /* =============================================================================
-   4. CATEGORIES STRIP — pills avec photos rondes (mirror du wizard stepper)
+   4. NAVIGATION DANS UNE CATÉGORIE — retour + catégories sur UNE ligne
+   -----------------------------------------------------------------------------
+   [CAISSE COMPACTE 2026-11-24 · propriétaire « agrandir au maximum l'espace »]
+   Avant : bande de catégories de 106 px (photos rondes de 56 px au-dessus du nom) PUIS barre « ← Toutes les
+   catégories » de 38 px — 144 px au-dessus des produits. Après : une ligne de 44 px, bouton retour à gauche,
+   catégories en pastilles (photo de 34 px à gauche du nom) qui défilent de côté.
    ============================================================================= */
 
-.pos-v5-category-strip {
+.pos-v5-nav-produits {
     display: flex;
-    flex-wrap: nowrap;
+    align-items: center;
     gap: var(--pos-v5-space-2);
+    min-width: 0;
+    margin: 0 0 var(--pos-v5-space-2);
+}
+
+.pos-v5-category-strip {
+    position: relative;
+    display: flex;
+    flex: 1 1 0%;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
-    padding: var(--pos-v5-space-1) var(--pos-v5-space-1) var(--pos-v5-space-3);
-    margin: 0 0 var(--pos-v5-space-3);
+    padding: 2px;
+    margin: 0;
     -webkit-overflow-scrolling: touch;
+    /* Barre fine plutôt qu'absente : sur un poste à la souris, c'est le seul signe que d'autres catégories
+       suivent (relecture adverse 2026-12-01). */
     scrollbar-width: thin;
     scrollbar-color: var(--pos-v5-border-strong) transparent;
 }
-.pos-v5-category-strip::-webkit-scrollbar { height: 6px; }
-.pos-v5-category-strip::-webkit-scrollbar-thumb {
-    background: var(--pos-v5-border-strong);
-    border-radius: var(--pos-v5-radius-pill);
-}
-.pos-v5-category-strip::-webkit-scrollbar-track { background: transparent; }
+.pos-v5-category-strip::-webkit-scrollbar { height: 4px; }
+.pos-v5-category-strip::-webkit-scrollbar-thumb { background: var(--pos-v5-border-strong); border-radius: 999px; }
 
 .pos-v5-category {
     display: inline-flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
-    gap: var(--pos-v5-space-2);
-    width: 96px;
+    gap: 6px;
     flex-shrink: 0;
-    padding: var(--pos-v5-space-3) var(--pos-v5-space-2);
-    background: transparent;
-    border: 0;
-    border-radius: var(--pos-v5-radius-lg);
+    max-width: 260px;
+    min-height: 44px;
+    padding: 4px 14px 4px 5px;
+    background: var(--pos-v5-bg-panel);
+    border: 1px solid var(--pos-v5-border);
+    border-radius: var(--pos-v5-radius-pill);
     cursor: pointer;
     appearance: none;
     font-family: inherit;
     color: inherit;
-    text-align: center;
-    transition: background var(--pos-v5-duration-fast) var(--pos-v5-ease-standard);
+    text-align: left;
+    transition: background var(--pos-v5-duration-fast) var(--pos-v5-ease-standard),
+                border-color var(--pos-v5-duration-fast) var(--pos-v5-ease-standard);
 }
 
 .pos-v5-category:hover {
     background: var(--pos-v5-brand-red-faint);
 }
 
+/* La tuile « Toutes » de la bande fait exactement ce que fait le bouton retour posé juste à sa gauche. */
+.pos-v5-nav-produits .pos-v5-category--toutes {
+    display: none;
+}
+
 .pos-v5-category__visual {
     position: relative;
-    width: 56px;
-    height: 56px;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
     overflow: hidden;
     background: var(--pos-v5-bg-subtle);
-    border: 2px solid transparent;
-    box-shadow: var(--pos-v5-shadow-sm);
-    transition: transform var(--pos-v5-duration-base) var(--pos-v5-ease-bounce),
-                border-color var(--pos-v5-duration-base) var(--pos-v5-ease-standard),
-                box-shadow var(--pos-v5-duration-base) var(--pos-v5-ease-standard);
     flex-shrink: 0;
 }
 .pos-v5-category__visual img {
@@ -320,32 +421,25 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 22px;
+    font-size: 15px;
     font-weight: var(--pos-v5-weight-extrabold);
     color: var(--pos-v5-ink-soft);
 }
 
 .pos-v5-category__label {
-    font-size: var(--pos-v5-text-caption);
+    font-size: 13px;
     font-weight: var(--pos-v5-weight-semibold);
-    color: var(--pos-v5-ink-soft);
+    color: var(--pos-v5-ink);
     line-height: var(--pos-v5-leading-tight);
-    max-width: 100%;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.pos-v5-category:hover .pos-v5-category__visual {
-    transform: scale(1.04);
-}
-
 .pos-v5-category.is-active {
     background: var(--pos-v5-brand-red-soft);
-}
-.pos-v5-category.is-active .pos-v5-category__visual {
     border-color: var(--pos-v5-brand-red);
-    box-shadow: 0 0 0 4px var(--pos-v5-brand-red-soft), var(--pos-v5-shadow-cta-soft);
 }
 .pos-v5-category.is-active .pos-v5-category__label {
     color: var(--pos-v5-brand-red-dark);
@@ -441,22 +535,29 @@
     max-width: 100%;
 }
 
-/* Back bar — return to the category grid hub. */
+/* Back bar — return to the category grid hub. Posée en tête de la ligne de navigation (.pos-v5-nav-produits). */
 .pos-v5-browse-back {
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
-    gap: var(--pos-v5-space-3);
-    margin: 0 0 var(--pos-v5-space-3);
-    flex-wrap: wrap;
+    gap: var(--pos-v5-space-2);
+    margin: 0;
+}
+/* Le nom de la catégorie ouverte est porté par sa pastille active dans la bande, juste à droite :
+   il ne s'affiche à côté du bouton retour que s'il n'y a pas de bande (une seule catégorie). */
+.pos-v5-nav-produits:has(.pos-v5-category-strip) .pos-v5-browse-back__current {
+    display: none;
 }
 
 .pos-v5-browse-back__btn {
     display: inline-flex;
     align-items: center;
     gap: var(--pos-v5-space-2);
+    min-height: 44px;
     padding: var(--pos-v5-space-2) var(--pos-v5-space-4);
     background: var(--pos-v5-brand-red-faint);
     color: var(--pos-v5-brand-red-dark);
+    white-space: nowrap;
     border: 1px solid var(--pos-v5-brand-red-soft);
     border-radius: var(--pos-v5-radius-pill);
     font-family: inherit;
@@ -712,6 +813,43 @@
     }
 }
 
+/* [R-005 2026-10-04] Le panneau ticket est `fixed` : il ne suit pas `.db-main`. Sa hauteur Tailwind
+   `md:h-[calc(100dvh-64px)]` (PosComponent.vue) ignore le zoom 0.9 de la caisse → il s'arrêtait 72 px
+   au-dessus du bas de l'écran (1,9 cm). On divise par `--caisse-zoom` (caisseZoom.js) et on garde 12 px
+   de marge basse, la même que la marge droite (`md:right-3`) : le ticket descend jusqu'au bas de l'écran. */
+@media (min-width: 768px) {
+    body[data-caisse-zoom] #pos-cart.pos-v5-cart {
+        height: calc(100dvh / var(--caisse-zoom, 1) - 76px);
+    }
+}
+
+/* [FINITION 2026-11-04] Même défaut que R-005, mais en LARGEUR. `.fk-pos-v4.pos-v5-shell` est plafonné à
+   `max-width: 100vw` (PosComponent.vue) : sous le zoom 0.9, 100vw ne fait que 90 % de l'écran. La colonne
+   produits (`calc(100% - 376px)` de ce conteneur rétréci) s'arrêtait donc 94 à 158 px AVANT le ticket
+   (mesuré à 1280/1366/1440/1536/1920) : une bande vide, et une colonne de tuiles en moins.
+   Correctif : le conteneur et la colonne se calent sur la largeur RÉELLE de l'écran (÷ --caisse-zoom),
+   moins le ticket `fixed` (340/360/400 px + 12 px de marge droite), un espace de 14 px et l'entrée gauche
+   (20 px). Écart mesuré après : 12 px à toutes les largeurs, sans défilement horizontal.
+   Banc : tests/Playwright/finition-caisse-largeur-2026-11-04.spec.js. */
+@media (min-width: 768px) {
+    body[data-caisse-zoom] .fk-pos-v4.pos-v5-shell {
+        max-width: calc(100vw / var(--caisse-zoom, 1));
+    }
+    body[data-caisse-zoom] .pos-v4-main {
+        width: calc(100vw / var(--caisse-zoom, 1) - 386px);
+    }
+}
+@media (min-width: 1024px) {
+    body[data-caisse-zoom] .pos-v4-main {
+        width: calc(100vw / var(--caisse-zoom, 1) - 406px);
+    }
+}
+@media (min-width: 1280px) {
+    body[data-caisse-zoom] .pos-v4-main {
+        width: calc(100vw / var(--caisse-zoom, 1) - 446px);
+    }
+}
+
 .pos-v5-cart__head {
     flex-shrink: 0;
     padding: var(--pos-v5-space-4) var(--pos-v5-space-4) var(--pos-v5-space-3);
@@ -882,34 +1020,27 @@
     background: transparent;
 }
 
-/* [RED-TEAM 2026-08-19] EXCEPTION LIVRAISON — l'en-tête reprend sa hauteur libre
-   tant que le formulaire de livraison est déplié.
-   Ce formulaire vit DANS l'en-tête et sa liste de suggestions d'adresse est en
-   `position: absolute` (PosComponent.vue, `<ul>` des suggestions). Or un élément
-   positionné ne s'échappe JAMAIS d'un ancêtre qui défile, quel que soit son
-   `z-index` : plafonner l'en-tête enfermait la liste dans une fenêtre de 30 vh
-   (20 vh sur un écran 768) — le caissier ne voyait plus les adresses proposées.
-   Le bloc `#orderdelivery` est basculé par la classe `hidden`, d'où le `:has()`.
+/* [LIVRAISON 2026-10-20] EXCEPTION LIVRAISON SUPPRIMÉE — l'en-tête défile désormais aussi en mode livraison.
+   L'ancienne exception rouvrait `overflow: visible` parce que la liste de suggestions d'adresse était en
+   `position: absolute` et ne pouvait pas sortir d'un ancêtre qui défile. Conséquence documentée ici même
+   (FIX-2 2026-08-25) et jamais réparée : sur un panier chargé, le formulaire d'adresse se peignait PAR-DESSUS
+   les lignes de vente, le total et le bouton d'encaissement — constaté le 2026-10-20 à 1280×720 et 1440×900
+   (Playwright, captures lues). La livraison étant coupée en production, personne ne le subissait ; elle ne
+   l'est plus.
+   Le correctif est celui que ce bloc demandait : la liste de suggestions est maintenant DANS LE FLUX (elle
+   pousse le contenu au lieu de flotter, PosComponent.vue), donc plus aucune raison de rouvrir le débordement. */
 
-   [FIX-2 2026-08-25] LIMITE CONNUE ET ASSUMÉE, ÉCRITE ICI POUR QU'ELLE NE SE REDÉCOUVRE PAS
-   PAR SURPRISE : cette exception rouvre `overflow: visible`, donc elle rouvre AVEC LUI le
-   débordement peint corrigé plus bas — en mode LIVRAISON, sur un panier chargé, le formulaire
-   d'adresse peut de nouveau se peindre par-dessus les lignes de vente et le pied. Ce n'est pas
-   réparable en CSS seul : une liste `position: absolute` ne s'échappe pas d'un ancêtre qui
-   défile, donc il faut choisir entre « les suggestions d'adresse restent visibles » et « rien
-   ne se peint dehors ». Trancher exige de sortir la liste de l'en-tête dans PosComponent.vue
-   (ou de la passer en `position: fixed` avec un ancrage calculé) — hors du périmètre de ce
-   correctif, qui ne touche que cette feuille. Les 4 combinaisons mesurées le 2026-08-25
-   (1366×768 et 1024×600 × panier vide et panier à 2 articles) sont toutes en mode
-   « À emporter » et ne passent donc jamais par cette exception. */
-.pos-v5-cart .pos-v5-cart__head:has(#orderdelivery:not(.hidden)) {
-    max-height: none;
-    overflow: visible;
-}
-
+/* [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] « Je défile entre les produits, mais le haut (nom, à emporter / livraison)
+   doit rester FIXE. » Le plancher du corps était de 28vh (20vh sous 800 px) : sur un écran de caisse il coûtait 300 px au
+   ticket, et comme l'en-tête est la SEULE zone compressible, c'est lui qui défilait — nom du client et type de commande
+   compris — dès le premier article. Plancher ramené à ~deux lignes de vente : l'en-tête (resserré dans la même passe)
+   tient entier dans les tailles d'écran mesurées, seuls les produits défilent. L'en-tête garde son défilement de SECOURS
+   (écran très bas) : le pied, lui, ne cède toujours jamais. */
+/* `flex-basis: 0` : le corps ne RÉCLAME rien de sa longueur de liste, il prend le RESTE. Avec une base `auto`, six articles
+   réclamaient 659 px et flexbox rognait l'en-tête au prorata (mesuré : 386 px de contenu affichés dans 239 à 1920×1080). */
 .pos-v5-cart .pos-v5-cart__body {
-    flex: 1 1 auto;
-    min-height: 28vh;
+    flex: 1 1 0;
+    min-height: 132px;
 }
 
 /* [FIX-2 2026-08-25] UN PLANCHER PROTÈGE DES LIGNES DE VENTE. PANIER VIDE, IL N'EN PROTÈGE
@@ -953,9 +1084,28 @@
    en-tête réellement obtenu 68 px — le plafond n'était pas ce qui protégeait le pied, c'est
    `flex: 0 0 auto` sur le pied qui le protège, et lui seul. Ce qui reste de ce bloc, le
    plancher du corps, est le VRAI gain du 2026-08-19 et n'est pas touché. */
-@media (max-height: 800px) {
-    .pos-v5-cart .pos-v5-cart__body {
-        min-height: 20vh;
+
+/* [FINITION 2026-11-04] LES PLANCHERS CI-DESSUS SONT EN `vh`, DONC RÉDUITS DE 10 % PAR LE ZOOM 0.9 DE LA
+   CAISSE (doctrine R-005 : toute hauteur en unités d'écran se divise par --caisse-zoom). Le « 20vh »
+   protégé par la sentinelle C3 ne faisait que 18 % de l'écran : 138 px à 1366×768 pour 154 attendus, et
+   le caissier ne voyait qu'UNE ligne de vente entière sur trois. Corrigé ici (lignes de vente présentes
+   seulement : la règle `:has(.pos-v5-cart__empty)` du 25/08 reste maîtresse du panier vide). */
+/* [CAISSE GÈRE TOUT 2026-11-22] Plancher en pixels (ci-dessus) : il n'a plus à compenser le zoom 0,9 de la caisse. */
+/* … et sur les écrans bas, une ligne de vente perd ses marges internes (89 → 71 px), sans changer de
+   disposition ni de taille de boutons : nom, détail, prix et quantité restent lisibles et à la même place.
+   Mesuré : 2 lignes entières au lieu d'1 à 1024×768, 1280×800 et 1366×768 ; pied du ticket intact. */
+@media (max-height: 820px) {
+    /* Préfixe `.pos-v5-cart` : la section 7 (plus bas dans ce fichier) déclare ces propriétés et
+       l'emporterait à spécificité égale. */
+    .pos-v5-cart .pos-v5-cart-item {
+        padding: 4px 0;
+        row-gap: 2px;
+    }
+    .pos-v5-cart .pos-v5-cart-item__qty {
+        margin-top: 0;
+    }
+    .pos-v5-cart .pos-v5-cart-item__price {
+        padding-top: 0;
     }
 }
 
@@ -1027,6 +1177,40 @@
     font-size: 48px;
     margin-bottom: var(--pos-v5-space-3);
     opacity: 0.6;
+}
+
+/*
+ * [AUDIT-SUPERVISEUR 2026-08-25 · AB-004] SUR UN ÉCRAN BAS, CE BLOC NE MONTRAIT QUE SON
+ * REMPLISSAGE.
+ *
+ * Mesuré à 1024×600, panier vide : le corps du panier dispose de 31 px et ce bloc en
+ * réclame 172 (32 px de marge + icône 48 px + sa marge + deux lignes + 32 px). Le caissier
+ * voyait donc un bandeau BLANC de 31 px là où le gabarit 1366 affiche l'assiette et
+ * « Aucun article. Sélectionnez un produit dans la grille. » Un vide muet se lit comme une
+ * panne ; un vide qui se nomme se lit comme un état.
+ *
+ * Pourquoi ne PAS rendre sa place au corps : le plancher est retiré ICI VOLONTAIREMENT
+ * (règle `:has(.pos-v5-cart__empty)` ci-dessus, 2026-08-25). Panier vide, le corps ne
+ * protège aucune ligne de vente, et les 108 px qu'il prenait manquaient exactement au champ
+ * « Nom du client » — le nom qui s'imprime sur le ticket cuisine, mandat propriétaire. On ne
+ * revient pas là-dessus : on fait tenir le message dans la place qui reste.
+ *
+ * L'icône disparaît, les marges se resserrent : le bloc passe sous 32 px et la PHRASE
+ * devient ce qu'on voit. Au-dessus de 700 px de haut, rien ne change.
+ */
+/* [FINITION 2026-11-04] Même constat à 1366×768 (le gabarit de comptoir le plus courant) : le corps
+   vide dispose de ~94 px CSS, le bloc en réclame ~170 → la phrase était coupée à mi-hauteur
+   (« Aucun article. Sélectionnez un produit dans la… »). Seuil relevé de 700 à 820 px de haut,
+   le même que le pied d'actions compact (PosComponent.vue) : au-dessus, rien ne change. */
+@media (max-height: 820px) {
+    .pos-v5-cart__empty {
+        padding: var(--pos-v5-space-2) var(--pos-v5-space-3);
+        line-height: 1.25;
+    }
+
+    .pos-v5-cart__empty-icon {
+        display: none;
+    }
 }
 
 /* =============================================================================
@@ -1193,6 +1377,61 @@
 .pos-v5-cart-item__removal {
     font-weight: var(--pos-v5-weight-bold);
     color: var(--pos-v5-danger);
+}
+
+/* [GOAL CAISSE/CUISINE #5 2026-10-02] Bouton « Offert » : une rangée par supplément / sauce payant.
+   Cible tactile ≥ 36 px de haut ; état actif = fond sombre + texte blanc (jamais de jaune). */
+.pos-v5-cart-item__offer {
+    margin-top: var(--pos-v5-space-1);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.pos-v5-cart-item__offer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.pos-v5-cart-item__offer-name {
+    font-size: 12px;
+    font-weight: var(--pos-v5-weight-medium);
+    color: var(--pos-v5-ink);
+    line-height: var(--pos-v5-leading-snug);
+}
+.pos-v5-cart-item__offer-name.is-offered {
+    text-decoration: line-through;
+    color: var(--pos-v5-ink-muted);
+}
+.pos-v5-cart-item__offer-badge {
+    margin-inline-start: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #111827;
+    color: #FFFFFF;
+    font-size: 10px;
+    letter-spacing: 0.4px;
+    text-decoration: none;
+    display: inline-block;
+}
+.pos-v5-cart-item__offer-btn {
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1.5px solid #111827;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: #111827;
+    font-size: 12px;
+    font-weight: var(--pos-v5-weight-bold);
+    cursor: pointer;
+}
+.pos-v5-cart-item__offer-btn.is-on {
+    background: #111827;
+    color: #FFFFFF;
+}
+.pos-v5-cart-item__offer-btn:focus-visible {
+    outline: 3px solid #1D4ED8;
+    outline-offset: 2px;
 }
 
 .pos-v5-cart-item__bundled {
@@ -1829,4 +2068,53 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+}
+
+/* [GOAL CAISSE/CUISINE #2 2026-10-02] Écran de paiement : 4 onglets (Espèces, Carte bleue, Titres-resto,
+   Multi-paiement). Sélecteur plus spécifique que la règle scopée du composant gelé (0,2,0). */
+nav.pos-v4-payment-methods.pos-v5-payment-methods.pos-v5-payment-methods--4col {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+nav.pos-v5-payment-methods--4col .pos-v5-payment-method {
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    padding-inline: 4px !important;
+    text-align: center;
+}
+nav.pos-v5-payment-methods--4col .pos-v5-payment-method-label {
+    font-size: 0.78rem;
+    line-height: 1.15;
+    text-align: center;
+    /* Jamais de coupure en plein mot (« Espèc/es ») : on ne casse qu'entre les mots. */
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+}
+
+/* [FINITION 2026-11-04] « ↓ N lignes en dessous » à côté du compte d'articles du ticket (PosComponent,
+   data-testid pos-cart-hidden-below). Dans l'en-tête, sur la MÊME rangée que la pastille « N Articles » :
+   aucune hauteur ajoutée, rien de recouvert (posée sur le corps, elle masquait la corbeille d'une ligne). */
+.pos-v5-cart .pos-v5-cart__compte {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-width: 0;
+}
+.pos-v5-cart .pos-v5-cart__plus-bas {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: #C0400F; /* braise-txt : blanc 5,2:1 (AA), le rouge CTA #F4501E ne fait que 3,4:1 */
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 800;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
 }

@@ -1,0 +1,45 @@
+{
+ "390": {
+  "kds": {
+   "cartes": 2,
+   "tous_les_produits": [],
+   "fanta_x2": false,
+   "sans_titre_uber": true
+  },
+  "scan": 200,
+  "confirm": 200,
+  "orderId": 10281,
+  "doublons": [
+   "Boisson peut-être lue deux fois : elle est déjà dans le menu « Terminator ». Si le client n'en a pris qu'une, appuyez sur Retirer."
+  ],
+  "enBas": "EN BAS DU TICKET · BOISSONS ET DESSERTS\n1 Oasis Tropical\n1 Oasis Tropical\n2 Fanta Orange\n1 Coca-Cola 33cl",
+  "papier": true,
+  "erreursConsole": 12,
+  "http4xx5xx": []
+ },
+ "1280": {
+  "kds": {
+   "cartes": 1,
+   "tous_les_produits": [],
+   "fanta_x2": false,
+   "sans_titre_uber": true
+  },
+  "scan": 200,
+  "confirm": 200,
+  "orderId": 10280,
+  "doublons": [
+   "Boisson peut-être lue deux fois : elle est déjà dans le menu « Terminator ». Si le client n'en a pris qu'une, appuyez sur Retirer."
+  ],
+  "enBas": "EN BAS DU TICKET · BOISSONS ET DESSERTS\n1 Oasis Tropical\n1 Oasis Tropical\n2 Fanta Orange\n1 Coca-Cola 33cl",
+  "papier": true,
+  "erreursConsole": 12,
+  "http4xx5xx": []
+ },
+ "commit": "9db42fe91",
+ "arbre_modifie": [
+  "M app/Services/Hardware/KitchenTicketSymbolicFormatter.php",
+  " M app/Services/Hardware/OrderReceiptEscPosRenderer.php",
+  " M app/Services/Kitchen/MeatPortionCalculator.php",
+  " M resources/js/helpers/kdsSymbolic.js"
+ ]
+}

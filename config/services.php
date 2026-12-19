@@ -84,8 +84,12 @@ return [
         'key' => env('OPENAI_API_KEY'),
         'enabled' => (bool) env('OPENAI_VISION_ENABLED', false),
         'model' => env('OPENAI_VISION_MODEL', 'gpt-4o-mini'),
+        // Essayés dans l'ordre si le modèle principal est refusé (retiré par le fournisseur, saturé…).
+        'fallback_models' => env('OPENAI_VISION_FALLBACK_MODELS', ''),
         'base_url' => env('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
         'timeout' => (int) env('OPENAI_TIMEOUT', 30),
+        // Temps TOTAL accordé à la lecture d'un ticket, secours compris (secondes).
+        'budget' => (int) env('OPENAI_VISION_BUDGET', 50),
         'mock_fixture' => env('OPENAI_MOCK_FIXTURE'),
     ],
 
@@ -112,6 +116,12 @@ return [
     */
     'apple' => [
         'audiences' => array_filter(array_map('trim', explode(',', (string) env('APPLE_AUDIENCES', 'fr.lecayenne.app')))),
+        // [STORES 2026-11-12 · Apple 5.1.1(v)] Révocation à la suppression du compte (App\Services\Auth\AppleTokenRevoker).
+        // Clé « Sign in with Apple » (.p8) du compte développeur : vide = révocation inactive, rien d'autre ne change.
+        'team_id' => env('APPLE_TEAM_ID'),
+        'key_id' => env('APPLE_KEY_ID'),
+        'private_key' => env('APPLE_PRIVATE_KEY'),
+        'client_id' => env('APPLE_CLIENT_ID', 'fr.lecayenne.app'),
     ],
 
     'google' => [

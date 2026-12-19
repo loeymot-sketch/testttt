@@ -166,4 +166,29 @@ return [
         FILTER_VALIDATE_BOOLEAN,
         FILTER_NULL_ON_FAILURE
     ) ?? true,
+
+    /*
+    |----------------------------------------------------------------------
+    | Récompense « avis Google » (2026-12-02, décision du propriétaire)
+    |----------------------------------------------------------------------
+    |
+    | 50 points, UNE SEULE FOIS par client, quand il ouvre la page d'avis et y reste au moins `dwell_seconds`
+    | (le serveur pose et relit l'heure : un retour avant ce délai n'est pas pris en compte).
+    | Aucune API publique ne dit qu'un avis a réellement été publié : on vérifie l'ouverture et le temps passé,
+    | pas le contenu. `enabled=false` coupe tout (points, liens et e-mails).
+    |
+    | E-mail d'invitation : un seul à la fin de la 1re commande, puis un de plus toutes les `invite_every_orders`
+    | commandes terminées tant que l'avis n'est pas fait (jamais de spam).
+    */
+    'review_reward' => [
+        'enabled'            => (bool) env('LOYALTY_REVIEW_REWARD_ENABLED', true),
+        'points'             => (int) env('LOYALTY_REVIEW_REWARD_POINTS', 50),
+        'dwell_seconds'      => (int) env('LOYALTY_REVIEW_REWARD_DWELL', 10),
+        'max_age_minutes'    => (int) env('LOYALTY_REVIEW_REWARD_MAX_AGE', 30),
+        'invite_every_orders' => (int) env('LOYALTY_REVIEW_INVITE_EVERY', 5),
+        // Lien COURT de la fiche Google : ouvre directement le formulaire d'avis.
+        'url'                => env('LOYALTY_REVIEW_URL', 'https://g.page/r/CYrCBqa1D3dYEBM/review'),
+        // Page du site où le client retrouve le lien (cible du bouton de l'e-mail).
+        'site_url'           => env('LOYALTY_REVIEW_SITE_URL', 'https://www.lecayenne.fr'),
+    ],
 ];

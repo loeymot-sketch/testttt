@@ -80,7 +80,7 @@ class UberPhotoCaptureController extends AdminController
         $hash = 'sha256:'.hash('sha256', implode('|', array_map(static fn ($f): string => hash('sha256', (string) $f->get()), $files)));
 
         $existing = UberTicketCapture::query()->where('photo_hash', $hash)->where('branch_id', $branchId)->first();
-        if ($existing) {
+        if ($existing && $existing->status !== UberTicketCapture::STATUS_FAILED) {
             return response()->json($this->present($existing, $mapper, $preview, true));
         }
 
@@ -89,16 +89,30 @@ class UberPhotoCaptureController extends AdminController
             $paths[] = $file->store('uber-tickets', 'local');
         }
 
-        $capture = new UberTicketCapture([
-            'branch_id' => $branchId,
-            'user_id' => $request->user()?->id,
-            'photo_paths' => $paths,
-            'photo_hash' => $hash,
-            'status' => UberTicketCapture::STATUS_PENDING,
-            'vision_driver' => $vision->driverName(),
-        ]);
-        $capture->branch_id = $branchId;
-        $capture->save();
+        if ($existing) {
+            // [RELECTURE APRÈS ÉCHEC 2026-12-06] Les mêmes photos renvoyées après un échec (lecteur en panne, réseau)
+            // ressortaient l'ÉCHEC enregistré sans jamais relire : « Ticket illisible » à vie pour ce ticket. Une
+            // capture échouée n'a créé aucune commande : on la relit (l'empreinte reste unique, aucun doublon).
+            $capture = $existing;
+            $capture->forceFill([
+                'user_id' => $request->user()?->id,
+                'photo_paths' => $paths,
+                'status' => UberTicketCapture::STATUS_PENDING,
+                'vision_driver' => $vision->driverName(),
+                'error_message' => null,
+            ])->save();
+        } else {
+            $capture = new UberTicketCapture([
+                'branch_id' => $branchId,
+                'user_id' => $request->user()?->id,
+                'photo_paths' => $paths,
+                'photo_hash' => $hash,
+                'status' => UberTicketCapture::STATUS_PENDING,
+                'vision_driver' => $vision->driverName(),
+            ]);
+            $capture->branch_id = $branchId;
+            $capture->save();
+        }
 
         try {
             $ticket = $vision->readTicket(array_map(
@@ -321,6 +335,9 @@ class UberPhotoCaptureController extends AdminController
             'total' => $capture->total !== null ? (float) $capture->total : null,
             'order_id' => $capture->order_id ? (int) $capture->order_id : null,
             'erreur' => (string) ($capture->error_message ?? ''),
+            // Le lecteur n'a pas répondu (fournisseur, réseau) : ce n'est PAS la photo — l'écran ne dit pas « illisible ».
+            'panne_lecteur' => $capture->status === UberTicketCapture::STATUS_FAILED
+                && str_starts_with((string) ($capture->error_message ?? ''), OpenAiUberTicketVisionService::PANNE_LECTEUR),
             'ticket' => $ticket,
             'apercu' => $apercu,
             'articles_non_reconnus' => $nonMappes,

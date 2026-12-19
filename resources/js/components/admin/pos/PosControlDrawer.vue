@@ -100,6 +100,22 @@
 
             <p v-if="sousTitreOnglet" class="pos-ctrl__sous-titre">{{ sousTitreOnglet }}</p>
 
+            <!-- [GOAL G1 2026-09-03] LA TRONCATURE NE PEUT PLUS SE CACHER.
+                 Le défaut d'origine n'était pas la borne, c'était son SILENCE : la caisse
+                 demandait cent commandes, en affichait cent, et laissait croire que c'était
+                 toute la journée. Ce bandeau n'apparaît que si le serveur déclare avoir coupé —
+                 il ne mordra pas sur un service réel — et alors il dit les deux nombres. Un
+                 compteur silencieusement faux est pire qu'une borne assumée. -->
+            <p
+                v-if="troncatureAAvouer"
+                class="pos-ctrl__troncature"
+                role="status"
+                data-testid="pos-control-troncature"
+            >
+                <span aria-hidden="true">⚠️</span>
+                <span>{{ $t('pos.controle.troncature', { affichees: troncatureAAvouer.affichees, total: troncatureAAvouer.total }) }}</span>
+            </p>
+
             <div
                 :id="`pos-ctrl-panneau-${ongletActif}`"
                 class="pos-ctrl__liste"
@@ -202,8 +218,37 @@
                                 :class="{ 'pos-ctrl-carte__montant--du': aEncaisser(commande) }"
                                 :data-testid="`pos-control-amount-${commande.id}`"
                             >{{ formatPrice(montant(commande)) }}</span>
+                            <!-- [CAISSE GÈRE TOUT 2026-11-22 · propriétaire] « je l'ai sortie moi-même, ils ont oublié de la mettre
+                                 prête » : la caisse marque PRÊTE (même route que l'écran cuisine) et, si l'argent est déjà
+                                 là, REMET au client. Une commande encore à encaisser propose « Encaisser » — jamais une remise
+                                 qui ferait sortir un repas impayé. Une livraison se remet depuis le panneau Livraisons. -->
+                            <template v-if="ongletActif === 'cuisine'">
+                                <button
+                                    type="button"
+                                    class="pos-ctrl-cta pos-ctrl-cta--prete"
+                                    :disabled="commande._readying"
+                                    :data-testid="`pos-control-ready-${commande.id}`"
+                                    @click="$emit('prete', commande)"
+                                >{{ commande._readying ? '…' : '✅ Prête' }}</button>
+                                <button
+                                    v-if="aEncaisser(commande)"
+                                    type="button"
+                                    class="pos-ctrl-cta pos-ctrl-cta--encaisser"
+                                    :disabled="commande._collecting"
+                                    :data-testid="`pos-control-collect-${commande.id}`"
+                                    @click="$emit('encaisser', commande)"
+                                >{{ commande._collecting ? '…' : $t('label.pos_shortcut_cash_cta') }}</button>
+                                <button
+                                    v-else-if="!estLivraison(commande)"
+                                    type="button"
+                                    class="pos-ctrl-cta pos-ctrl-cta--livrer"
+                                    :disabled="commande._delivering"
+                                    :data-testid="`pos-control-deliver-${commande.id}`"
+                                    @click="$emit('livrer', commande)"
+                                >{{ commande._delivering ? '…' : $t('label.pos_shortcut_delivered_cta') }}</button>
+                            </template>
                             <button
-                                v-if="ongletActif === 'encaisser'"
+                                v-else-if="ongletActif === 'encaisser'"
                                 type="button"
                                 class="pos-ctrl-cta pos-ctrl-cta--encaisser"
                                 :disabled="commande._collecting"
@@ -302,6 +347,14 @@
                     data-testid="pos-control-refresh"
                     @click="$emit('rafraichir')"
                 >{{ $t('pos.controle.actualiser') }}</button>
+                <!-- [CAISSE GÈRE TOUT 2026-11-22] L'écran de la cuisine, tel que les cuisiniers le voient, dans un onglet à côté. -->
+                <button
+                    v-if="ongletActif === 'cuisine'"
+                    type="button"
+                    class="pos-ctrl__page-complete"
+                    data-testid="pos-control-open-kds"
+                    @click="$emit('ouvrir-cuisine')"
+                >🍳 Écran cuisine complet →</button>
                 <button
                     type="button"
                     class="pos-ctrl__page-complete"
@@ -385,6 +438,7 @@ import {
 } from '../../../support/compositionCommande';
 import { rangCuisine } from '../../../support/fileCuisine';
 import { filesDeControle, estTerminale } from '../../../support/filesControle';
+import orderTypeEnum from '../../../enums/modules/orderTypeEnum';
 
 
 // Seuils d'âge : l'âge est MESURÉ, jamais prédit. Mêmes paliers que les KDS contemporains.
@@ -410,6 +464,15 @@ export default {
          * c'est `PosComponent` qui poll, et il poll déjà.
          */
         orders: { type: Array, default: () => [] },
+        /**
+         * [GOAL G1 2026-09-03] Ce que le SERVEUR dit de sa propre réponse :
+         * `{ total, affichees, tronquee }`. `null` quand rien n'a encore été chargé.
+         *
+         * Le tiroir ne devine JAMAIS une troncature : il ne peut pas — il ne voit que ce qu'on
+         * lui a donné, et c'est précisément ce qui rendait le défaut d'origine invisible. Le
+         * serveur, lui, connaît le vrai total ; il le dit, et le tiroir l'affiche.
+         */
+        troncature: { type: Object, default: null },
         /** Commandes à encaisser ANTÉRIEURES à aujourd'hui — un compteur, jamais des cartes. */
         anciennesCount: { type: Number, default: 0 },
         /** Horodatage du dernier rafraîchissement RÉUSSI (null = jamais). */
@@ -422,7 +485,7 @@ export default {
         /** Onglet à ouvrir (« encaisser » par défaut — la seule file où l'inaction coûte). */
         initialTab: { type: String, default: 'encaisser' },
     },
-    emits: ['close', 'encaisser', 'livrer', 'annuler', 'rafraichir', 'ouvrir-suivi', 'ouvrir-encaissement'],
+    emits: ['close', 'encaisser', 'livrer', 'prete', 'annuler', 'rafraichir', 'ouvrir-suivi', 'ouvrir-encaissement', 'ouvrir-cuisine'],
     data() {
         return {
             ongletActif: this.initialTab,
@@ -444,6 +507,26 @@ export default {
          */
         files() {
             return filesDeControle(this.orders);
+        },
+        /**
+         * La troncature à AVOUER, ou `null` s'il n'y a rien à avouer.
+         *
+         * Deux nombres, jamais un seul : « 100 affichées sur 137 » se vérifie, « liste écourtée »
+         * ne se vérifie pas.
+         *
+         * Ce sont les NOMBRES qui décident, pas le drapeau `tronquee`. Exiger le drapeau ferait
+         * dépendre l'aveu d'un champ qu'un appelant peut oublier de transmettre — et une
+         * troncature qui se tait faute d'un booléen serait le défaut d'origine, reconstitué. Dans
+         * l'autre sens, un bandeau permanent sur des données complètes serait du bruit, et le
+         * bruit finit par ne plus être lu : d'où `total > affichees`, et rien d'autre.
+         */
+        troncatureAAvouer() {
+            const m = this.troncature;
+            if (!m) return null;
+            const total = parseInt(m.total, 10);
+            const affichees = parseInt(m.affichees, 10);
+            if (!Number.isFinite(total) || !Number.isFinite(affichees) || total <= affichees) return null;
+            return { total, affichees };
         },
         listeEncaisser() { return this.files.encaisser; },
         listeCuisine() { return this.files.cuisine; },
@@ -496,7 +579,8 @@ export default {
          * riche ; dénombrer une file demande des lignes compactes.
          */
         densiteOnglet() {
-            return (this.ongletActif === 'encaisser' || this.ongletActif === 'pretes')
+            // [CAISSE GÈRE TOUT 2026-11-22] La cuisine passe en cartes : on y AGIT désormais (Prête / Remise), il faut savoir laquelle.
+            return (this.ongletActif === 'encaisser' || this.ongletActif === 'pretes' || this.ongletActif === 'cuisine')
                 ? 'riche'
                 : 'compacte';
         },
@@ -593,6 +677,10 @@ export default {
         },
         aEncaisser(commande) {
             return commande?.is_cash_pending === true && !estTerminale(commande);
+        },
+        /** Une livraison se remet par le panneau Livraisons (départ + encaissement à la porte), jamais par « Livré » ici. */
+        estLivraison(commande) {
+            return parseInt(commande?.order_type, 10) === orderTypeEnum.DELIVERY;
         },
         /** Résumé d'une ligne compacte : « Galette Cayenne + 1 ». */
         resumeLigne(commande) {
@@ -805,6 +893,24 @@ export default {
     color: var(--pos-v5-ink-muted, #8A8278);
 }
 
+/* [GOAL G1 2026-09-03] L'aveu de troncature. Ton AMBRE, jamais rouge : rien n'est cassé, la
+   liste est écourtée — le rouge de cet écran est réservé à ce qui attend depuis 20 min. Il ne
+   s'affiche que si le serveur déclare avoir coupé, donc jamais sur un service réel. */
+.pos-ctrl__troncature {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 12px 0;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--pos-v5-warning, #B8730B);
+    background: var(--pos-v5-warning-soft, #FFFBEB);
+    color: var(--pos-v5-warning-dark, #8C5408);
+    font-size: 11px;
+    line-height: 1.3;
+}
+
 /* La liste défile — et elle DOIT le dire. Doctrine acquise sur cet écran :
    `tests/e2e/goal-caisse-b014-defilement-decouvrable.spec.js` a documenté qu'un panneau de caisse
    qui cache 54 % de son contenu SANS aucun indice fait disparaître des commandes cliquables aux
@@ -912,6 +1018,8 @@ export default {
 }
 .pos-ctrl-cta--encaisser { background: var(--pos-v5-brand-red, #F4501E); box-shadow: var(--pos-v5-shadow-cta, none); }
 .pos-ctrl-cta--livrer { background: var(--pos-v5-success, #1B8A3A); }
+/* [CAISSE GÈRE TOUT 2026-11-22] « Prête » : action CUISINE, contour vert — distincte de la remise (plein vert) à côté. */
+.pos-ctrl-cta--prete { background: #fff; color: var(--pos-v5-success, #1B8A3A); border: 2px solid var(--pos-v5-success, #1B8A3A); }
 .pos-ctrl-cta:disabled { opacity: 0.55; cursor: default; }
 
 .pos-ctrl__anciennes {
@@ -961,13 +1069,14 @@ export default {
 .pos-ctrl__pied {
     flex: 0 0 auto;
     display: flex;
+    flex-wrap: wrap; /* [CAISSE GÈRE TOUT 2026-11-22] deux liens sur l'onglet cuisine : ils passent à la ligne, jamais hors du tiroir */
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
     border-top: 1px solid var(--pos-v5-border, #EEE6D9);
     background: var(--pos-v5-bg-subtle, #F7F3EC);
 }
-.pos-ctrl__fraicheur { flex: 1 1 auto; margin: 0; font-size: 11px; color: var(--pos-v5-ink-muted, #8A8278); }
+.pos-ctrl__fraicheur { flex: 1 1 120px; margin: 0; font-size: 11px; color: var(--pos-v5-ink-muted, #8A8278); }
 .pos-ctrl__fraicheur--tiede { color: var(--pos-v5-warning, #B8730B); }
 .pos-ctrl__fraicheur--figee { color: var(--pos-v5-danger, #C21E2F); font-weight: 700; }
 .pos-ctrl__actualiser,

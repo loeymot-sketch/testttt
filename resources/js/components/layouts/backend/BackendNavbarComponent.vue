@@ -8,6 +8,13 @@
             <img class="w-full" :src="setting.theme_logo" alt="logo">
         </router-link>
         <div class="flex items-center justify-end w-full gap-4">
+            <!--
+              [CAISSE COMPACTE 2026-11-24 · propriétaire « agrandir au maximum l'espace »] Emplacement du ruban de la
+              caisse (Encaissement, Suivi, Cuisine, Tiroir…). La caisse y « téléporte » son ruban quand il tient en
+              entier sur une ligne : il ne coûte alors plus aucune ligne à l'écran. Vide et sans effet sur toutes
+              les autres pages (un bloc souple vide, les commandes de droite restent à droite) ; masqué sous 1024 px.
+            -->
+            <div id="caisse-ruban-entete" class="caisse-ruban-entete" data-testid="caisse-ruban-entete"></div>
             <div class="sub-header flex items-center gap-4 transition justify-between xh:top-10 xh:fixed xh:left-0 xh:w-full xh:p-4 xh:border-y xh:border-[#EFF0F6] xh:bg-white">
                 <button v-if="$route.path.includes('order-status-screen')" type="button" @click="fullScreen"
                     aria-label="Plein écran"
@@ -44,14 +51,18 @@
                         <router-link :to="{ path: '/admin/' + kdsHeaderMenu.url }" @click="closeFullScreen"
                             class="flex items-center gap-2 h-9 px-3 rounded-lg bg-[#FFE8DD]">
                             <i class="lab-font-size-17 text-primary" :class="kdsHeaderMenu.icon"></i>
+                            <!-- [FINITION 2026-11-04] Sans `capitalize` : la traduction est déjà bien casée (« Tableau de bord ») ;
+                                 text-transform: capitalize en faisait « Tableau De Bord » (majuscules à l'anglaise). -->
                             <span
-                                class=" md:block hidden whitespace-nowrap text-xs font-medium capitalize text-[#111827]">{{
+                                class=" md:block hidden whitespace-nowrap text-xs font-medium text-[#111827]">{{
                                     kdsHeaderMenu.label }}</span>
                         </router-link>
                     </div>
                     <div class="flex items-center justify-between md:justify-center gap-4">
+                        <!-- `db-header-langue` / `db-header-lien-caisse` : masqués sur la caisse quand son ruban occupe la
+                             barre (langue figée en français sur ce poste, et lien « caisse » vers la page déjà ouverte). -->
                         <div v-if="setting.site_language_switch === enums.activityEnum.ENABLE"
-                            class="dropdown-group relative">
+                            class="dropdown-group relative db-header-langue">
                             <button class="dropdown-btn flex items-center gap-2 h-9 px-3 rounded-lg bg-[#FFE8DD]">
                                 <img :src="languageFlagSrc(language)" alt="" class="w-4 h-4 rounded-full">
                                 <span
@@ -71,14 +82,14 @@
 
                         <a
                             v-if="isPosV4Shell && pos.permission && !$route.path.includes('kitchen-display-system') && !$route.path.includes('order-status-screen')"
-                            class="w-9 h-9 rounded-lg flex items-center justify-center bg-[#FFEBD8]"
+                            class="db-header-lien-caisse w-9 h-9 rounded-lg flex items-center justify-center bg-[#FFEBD8]"
                             :aria-label="$t('menu.pos')"
                             :href="'/admin/' + pos.url">
                             <i class="lab lab-pos-bold lab-font-size-16 font-fill-pos" aria-hidden="true"></i>
                         </a>
                         <router-link
                             v-else-if="pos.permission && !$route.path.includes('kitchen-display-system') && !$route.path.includes('order-status-screen')"
-                            class="w-9 h-9 rounded-lg flex items-center justify-center bg-[#FFEBD8]"
+                            class="db-header-lien-caisse w-9 h-9 rounded-lg flex items-center justify-center bg-[#FFEBD8]"
                             :aria-label="$t('menu.pos')"
                             :to="{ path: '/admin/' + pos.url }">
                             <i class="lab lab-pos-bold lab-font-size-16 font-fill-pos" aria-hidden="true"></i>
@@ -105,7 +116,7 @@
                     @keydown.down.prevent="openProfileMenuAndFocusFirst">
                     <img class="flex-shrink-0 w-9 h-9 object-cover rounded-lg" :src="authInfo.image" alt="avatar">
                         <!-- [iter15-mega-fix A-009/A-012 round-7 2026-05-10] No JS chop ".."; CSS ellipsis + :title for full name on hover/SR -->
-                        <h3 class="whitespace-nowrap text-sm capitalize text-left leading-[17px]">{{ $t('label.hello') }} <b
+                        <h3 class="whitespace-nowrap text-sm capitalize text-left leading-[17px]"><span class="db-header-bonjour">{{ $t('label.hello') }} </span><b
                             :title="authInfo.name"
                             class="block font-semibold text-[#111827] overflow-hidden text-ellipsis whitespace-nowrap max-w-[160px]">{{ authInfo.name }}</b></h3>
                     <i class="lab lab-arrow-down text-xs ml-1.5 lab-font-size-14" aria-hidden="true"></i>

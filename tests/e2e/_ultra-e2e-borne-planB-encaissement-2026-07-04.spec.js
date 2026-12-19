@@ -126,7 +126,9 @@ test.describe('ULTRA e2e borne Plan B → encaissement → fiscal', () => {
 
       await page.getByTestId('kiosk-categories-pay').click();
       await expect(page.getByTestId('kiosk-cart-root')).toBeVisible({ timeout: 20_000 });
-      await page.getByTestId('kiosk-cart-order-type-takeaway').click().catch(() => {});
+      // [BORNE COMPACTE 2026-11-24] Le sélecteur est masqué quand « À emporter » est le seul choix et qu'il est déjà pris :
+      // clic borné dans le temps, sinon il attendrait un bouton invisible jusqu'au délai du test.
+      await page.getByTestId('kiosk-cart-order-type-takeaway').click({ timeout: 3000 }).catch(() => {});
       await shot(page, 'e2e-04-cart');
 
       // Waiter POSÉ AVANT le checkout — la commande borne est POSTée au clic « confirmer au comptoir ».

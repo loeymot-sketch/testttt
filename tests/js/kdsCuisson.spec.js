@@ -48,7 +48,7 @@ describe('bandeau de cuisson — règle de portion owner', () => {
         expect(ligne('Bol Riz', ['Poulet mariné'])).toBe('1P');
         expect(ligne('Bol Riz', ['Viande Hachée'])).toBe('1K');
         // Le fond de frites du bol n'est pas de la viande : sa portion reste entière.
-        expect(ligne('Bol Frites', ['Poulet mariné'])).toBe('1P 1F');
+        expect(ligne('Bol Frites', ['Poulet mariné'])).toBe('1P 2F') // [OWNER 2026-11-22] un bol de frites = 2 portions;
 
         // La frontière : hors bol, la règle owner du 2026-08-06 est intacte.
         expect(ligne('Tacos L', ['Cordon Bleu', 'Cordon Bleu'])).toBe('2Cordon');

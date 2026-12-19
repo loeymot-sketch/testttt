@@ -100,11 +100,14 @@ class UberPhotoCaptureFlowTest extends TestCase
 
         // L'aperçu est SYMBOLIQUE : c'est ce que le cuisinier lira, pas le texte brut du ticket.
         $lignes = $res->json('apercu.lignes');
-        $this->assertSame('G | TAC | P | ST | ALG', $lignes[0]['symbolique']);
+        $this->assertSame('Tacos | P | ST | ALG', $lignes[0]['symbolique']);
         $this->assertSame('MENU', $lignes[0]['menu']);
         // Le supplément payant reste EN TOUTES LETTRES (règle owner explicite).
         $this->assertSame(['+ Supplément Cheddar'], $lignes[0]['supplements']);
-        $this->assertSame(['1 Coca-Cola 33cl'], $lignes[0]['boissons']);
+        // [SAUCES FRITES UBER 2026-11-20 · owner] La boisson n'est plus sous le produit : elle sort EN BAS
+        // du ticket, avec les desserts (« pour qu'on n'oublie pas ») — l'aperçu montre la même chose.
+        $this->assertSame([], $lignes[0]['boissons']);
+        $this->assertContains('1 Coca-Cola 33cl', $res->json('apercu.en_bas'));
         // La note du client survit, même écrite en capitales.
         $this->assertStringContainsString('SANS OIGNONS SVP', $lignes[0]['note']);
 
@@ -453,6 +456,101 @@ class UberPhotoCaptureFlowTest extends TestCase
 
         $this->assertSame([], $lecture['items'], 'La doublure a INVENTÉ une commande à partir d\'une photo qu\'elle ne sait pas lire.');
         $this->assertSame('', $lecture['customer_name']);
+    }
+
+    /**
+     * @test
+     *
+     * [VRAIS TICKETS 2026-11-20 · owner] Le chemin RÉEL, de bout en bout : scan → « Envoyer en cuisine » →
+     * commande ENREGISTRÉE → impression déclenchée par la commande elle-même. On capte les octets
+     * envoyés à l'imprimante cuisine : c'est le papier. Le ticket est la lecture d'une vraie commande
+     * du soir (composition seule), plus un menu avec boisson.
+     * Exigences du propriétaire : sauces du produit dans la ligne du produit, sauce des frites devant
+     * FRITES / MENU, boissons et desserts tout en bas, aucun titre de rubrique imprimé.
+     */
+    public function le_vrai_ticket_scanne_puis_envoye_sort_en_cuisine_avec_boissons_et_desserts_en_bas(): void
+    {
+        $this->actingCaisse();
+
+        $desserts = ItemCategory::create(['name' => 'Desserts', 'slug' => 'desserts-'.Str::random(6), 'status' => Status::ACTIVE]);
+        $categorie = ItemCategory::query()->where('name', 'Sandwichs')->firstOrFail();
+        foreach (['Bol frites' => $categorie, 'Chicken burger' => $categorie, 'Sauce Fromagère maison' => $desserts, 'Tiramisu' => $desserts] as $nom => $cat) {
+            Item::forceCreate([
+                'name' => $nom, 'slug' => Str::slug($nom).'-'.Str::random(6), 'item_category_id' => $cat->id,
+                'item_type' => 1, 'price' => 8.5, 'status' => Status::ACTIVE,
+            ]);
+        }
+
+        \App\Models\Printer::withoutGlobalScopes()->forceCreate([
+            'branch_id' => 1, 'name' => 'Cuisine', 'type' => 'network', 'host' => '127.0.0.1', 'port' => 9100,
+            'station' => 'kitchen_hot', 'width_chars' => 42, 'status' => Status::ACTIVE,
+        ]);
+        // Le transport réseau est remplacé par un capteur : tout le reste (service d'impression,
+        // rendu, déclencheur) est le code de production.
+        $capteur = new class implements \App\Services\Hardware\PrinterTransport\PrinterTransportInterface {
+            public array $papier = [];
+
+            public function send(string $bytes, array $config): bool
+            {
+                $this->papier[] = $bytes;
+
+                return true;
+            }
+
+            public function lastError(): ?string
+            {
+                return null;
+            }
+        };
+        $this->app->instance(\App\Services\Hardware\PrinterTransport\PrinterTransportInterface::class, $capteur);
+        $this->app->forgetInstance(\App\Services\Hardware\EscPosPrinterService::class);
+        $papier = &$capteur->papier;
+
+        $ticket = [
+            'customer_name' => 'Sami', 'display_id' => '#9C4E1', 'order_type' => 'delivery', 'total' => 41.9,
+            'items' => [
+                ['title' => 'Bol frites', 'quantity' => 1, 'note' => '', 'options' => [
+                    '1x VIANDE : Tenders', '1x SAUCE : Fromagère maison', 'SUPPLÉMENTS BOWLS', '1x Cheddar']],
+                ['title' => 'Tiramisu maison, Ultra Gourmand !', 'quantity' => 1, 'note' => '', 'options' => []],
+                ['title' => 'Tacos M', 'quantity' => 1, 'note' => '', 'options' => [
+                    '1x VIANDE : Poulet mariné', '1x SAUCE : Blanche', '1x SAUCE : Fromagère maison', 'FORMULE',
+                    '1x Frites seules', 'SAUCE SUPPLÉMENTAIRE FRITES', '1x Américaine']],
+                ['title' => 'Chicken burger', 'quantity' => 1, 'note' => '', 'options' => [
+                    '1x SAUCE : Américaine', 'SUPPLÉMENTS BURGERS', '1x Cheddar', 'FORMULE', '1x Frites seules',
+                    'SAUCE GRATUITE FRITES', '1x Américaine']],
+                ['title' => 'Cheese Burger', 'quantity' => 1, 'note' => '', 'options' => [
+                    'SAUCE', '1x Samouraï', 'MENU', '1x En menu (frites + boisson incluses)',
+                    'BOISSON', '1x Fuze Tea', 'SAUCE FRITES', '1x Ketchup']],
+            ],
+        ];
+
+        $capture = $this->postJson('/api/admin/uber/photo/scan', ['photos' => [$this->photo('vrai.json', $ticket)]])
+            ->assertOk()->json('id');
+        $orderId = $this->postJson("/api/admin/uber/photo/{$capture}/confirm")->assertOk()->json('order_id');
+
+        $this->assertNotNull(Order::withoutGlobalScopes()->find($orderId), 'La commande n\'a pas été enregistrée.');
+        $this->assertCount(1, $papier, 'Envoyer en cuisine n\'a pas imprimé exactement UN ticket cuisine.');
+
+        $s = preg_replace('/\x1B[aEtd!@].|\x1D[!B].|\x1B-.|\x1DV.|\x1B\x40/s', '', $papier[0]);
+        $t = (string) preg_replace('/[\x00-\x09\x0B-\x1F]/', '', (string) iconv('CP858', 'UTF-8//IGNORE', (string) $s));
+
+        // Aucun titre de rubrique sur le papier.
+        $this->assertDoesNotMatchRegularExpression('/FORMULE|SUPPLÉMENTS|SAUCE GRATUITE|SAUCE SUPPL|SAUCE FRITES/u', $t, $t);
+
+        [$haut, $bas] = array_pad(explode('BOISSONS / DESSERTS', $t, 2), 2, null);
+        $this->assertNotNull($bas, "Pas de rubrique BOISSONS / DESSERTS en bas :\n".$t);
+        // Boissons et desserts : en bas, et seulement en bas.
+        $this->assertStringContainsString('Tiramisu', $bas, $t);
+        $this->assertStringContainsString('Fuze Tea', $bas, $t);
+        $this->assertStringNotContainsString('Tiramisu', $haut, $t);
+        $this->assertStringNotContainsString('Fuze Tea', $haut, $t);
+        // Sauces du produit dans la ligne du produit ; sauce des frites devant FRITES / MENU.
+        $this->assertMatchesRegularExpression('/Tacos[^\n]*BL FRO/u', $haut, $t);
+        $this->assertMatchesRegularExpression('/(FRITES|MENU) : AME/u', $haut, $t);
+        $this->assertMatchesRegularExpression('/MENU : KTP/u', $haut, $t);
+        $this->assertDoesNotMatchRegularExpression('/Tacos[^\n]*AME/u', $haut, 'La sauce des frites est montée dans le tacos : '.$t);
+
+        fwrite(STDERR, "\n----- PAPIER CUISINE (bout en bout) -----\n".$t."\n");
     }
 
     /** @test */

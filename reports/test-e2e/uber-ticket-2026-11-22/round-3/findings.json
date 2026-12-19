@@ -1,0 +1,188 @@
+{
+ "wave": "UBER",
+ "round": 3,
+ "states_reviewed": 10,
+ "findings": [
+  {
+   "id": "UBER-001",
+   "state_artifact": "round-3/1280-kds-cartes.txt ; 1280-papier.txt ; 1280-03-apercu.png",
+   "category": "numeric_integrity",
+   "severity": "P2",
+   "evidence": "IDENTIQUE AU TOUR 2 (aucune correction produit). Le papier et l'aperçu mettent les 4 boissons de menu en bas (« 1 Oasis Tropical, 1 Oasis Tropical, 2 Fanta Orange, 1 Coca-Cola 33cl »). L'écran cuisine les laisse sous chaque menu : 1280-kds-cartes.txt « MENU : KTP / ▸ / 1× Oasis Tropical » (×2), « 2× / Tacos | Tender | ALG / MENU : MAY / ▸ / 1× Fanta Orange », « CHICKEN BURGER | AME / MENU : KTP / ▸ / 1× Coca-Cola 33cl ».",
+   "fix_hint": "Inchangé : règle « boissons et desserts en bas » à porter dans kdsSymbolic.js / KdsOrderCard.vue, ou décision du propriétaire limitant l'exigence 3 au papier.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 3
+  },
+  {
+   "id": "UBER-002",
+   "state_artifact": "round-3/1280-05-kds.png ; 1280-kds-cartes.txt",
+   "category": "empty_state",
+   "severity": "P2",
+   "evidence": "IDENTIQUE AU TOUR 2 (aucune correction produit). Une seule carte à l'écran, 3/4 de la largeur vides. La carte s'arrête sur « 2× Tacos | Tender | ALG », dont le badge est coupé par « Prêt ». Invisibles sans défiler, mais présents dans 1280-kds-cartes.txt : « MENU : MAY », « ▸ 1× Fanta Orange », « 1× CHICKEN BURGER | AME », « MENU : KTP », « ▸ 1× Coca-Cola 33cl ». Un produit à cuire (1Chick) et la sauce frites d'un menu ×2 sont sous la coupure, sans compteur (KdsOrderCard.vue:891 overflow-y:auto, :995 dégradé seul). Reste candidat P1 à faire trancher par le propriétaire.",
+   "fix_hint": "Inchangé : indicateur « +N lignes ↓ », ou carte seule élargie.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 3
+  },
+  {
+   "id": "UBER-003",
+   "state_artifact": "round-3/390-05-kds.png",
+   "category": "text_truncation",
+   "severity": "P2",
+   "evidence": "IDENTIQUE AU TOUR 2 (aucune correction produit). À 390 px, 2 cartes d'environ 70 px de large : « Sully D. » s'écrit une lettre par ligne, les numéros sont tronqués (« N°U07… », « N°U44… »), aucun produit n'est lisible (KdsV2Grid.vue:696, colonne = 1/4 sans minimum).",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 3
+  },
+  {
+   "id": "UBER-004",
+   "state_artifact": "round-3/390-01-ecran-vide.png ; 390-02-photo-choisie.png ; 390-03-apercu.png ; 390-04-envoye.png",
+   "category": "element_overlap",
+   "severity": "P2",
+   "evidence": "IDENTIQUE AU TOUR 2 (aucune correction produit). À 390 px, la liste « Commandes du service » cache le nom du client, le numéro chevauche la cuisson (« #E2E128060732 » sur « 3Cordon »), l'heure sort de la carte (« 21:19 » → « 21:1 »). La cuisson à 6 jetons (« 5K 2P 1Chick 3Cordon 6Nug 6Tender 9F ») s'enroule maintenant sur 6 lignes, et « 3Cordon » / « 6Nug » se touchent verticalement (390-04-envoye.png, 1re ligne).",
+   "fix_hint": "Inchangé : UberPhotoCaptureComponent.vue:683-694.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 3
+  },
+  {
+   "id": "UBER-005",
+   "state_artifact": "round-3/1280-01-ecran-vide.png ; 1280-04-envoye.png",
+   "category": "empty_state",
+   "severity": "P2",
+   "evidence": "IDENTIQUE AU TOUR 2 (aucune correction produit). « à valider #D21NV 21:13 », « #V20NV 05:21 » et des « illisible » d'autres jours restent listés sans date (UberPhotoCaptureController.php:281-284, aucun filtre de date).",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 3
+  },
+  {
+   "id": "UBER-006",
+   "state_artifact": "round-3/1280-papier.txt",
+   "category": "text_truncation",
+   "severity": "P2",
+   "evidence": "IDENTIQUE AU TOUR 2 (aucune correction produit). « MENU ENFANT NUGGETS » / « | KTP » / « MENU : KTP » : le bandeau commence toujours par une barre (OrderReceiptEscPosRenderer.php:551 et :595). La nouvelle ligne « 2 x Tacos | Tender | » / « ALG » s'enroule avec la barre en fin de ligne, ce qui reste lisible.",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 3
+  },
+  {
+   "id": "UBER-007",
+   "state_artifact": "round-3/1280-01-ecran-vide.png ; 1280-04-envoye.png",
+   "category": "color_contrast",
+   "severity": "P2",
+   "evidence": "IDENTIQUE AU TOUR 2 (aucune correction produit). Blanc sur #06C167 (≈ 2,4:1) pour « Photographier le ticket », « Reprendre la photo » et « Ticket suivant » ; « en cuisine » vert sur blanc ; heure #94a3b8 (UberPhotoCaptureComponent.vue:628, :689, :694).",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 3
+  },
+  {
+   "id": "UBER-011",
+   "state_artifact": "round-3/1280-kds-cartes.txt",
+   "category": "numeric_integrity",
+   "severity": "P3",
+   "evidence": "IDENTIQUE AU TOUR 2 (aucune correction produit). KDS « TIR », papier et aperçu « Tiramisu ».",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 3
+  },
+  {
+   "id": "UBER-012",
+   "state_artifact": "round-3/1280-papier.txt",
+   "category": "visual_hash_drift",
+   "severity": "P3",
+   "evidence": "IDENTIQUE AU TOUR 2 (aucune correction produit). Pied du papier : boissons de menu en petit avec quantité (« 1 Oasis Tropical » ×2 non additionnés, « 2 Fanta Orange », « 1 Coca-Cola 33cl »), articles seuls en grand sans quantité (« Tiramisu », « Oasis Tropical 33cl »).",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 3
+  },
+  {
+   "id": "UBER-013",
+   "state_artifact": "round-3/1280-03-apercu.png",
+   "category": "visual_hash_drift",
+   "severity": "P3",
+   "evidence": "IDENTIQUE AU TOUR 2 (aucune correction produit). Boissons du bandeau « EN BAS DU TICKET » en bleu lien #1d4ed8 (UberPhotoCaptureComponent.vue:665).",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 1,
+   "rounds_open": 3
+  },
+  {
+   "id": "UBER-015",
+   "state_artifact": "round-3/1280-04-envoye.png ; 1280-kds-cartes.txt",
+   "category": "numeric_integrity",
+   "severity": "P2",
+   "evidence": "IDENTIQUE AU TOUR 2 (aucune correction produit). 1280-04-envoye.png affiche 13 lignes « en cuisine » (de 20:30 à 21:19), alors que l'écran cuisine n'a qu'une carte à 1280 (rapport.json kds.cartes = 1, U0732) et deux à 390 (U0732, U4402). etat() traduit le statut de la capture, pas celui de la commande (UberPhotoCaptureComponent.vue:601-608).",
+   "fix_hint": "Inchangé.",
+   "status": "open",
+   "first_seen_round": 2,
+   "rounds_open": 2
+  },
+  {
+   "id": "UBER-016",
+   "state_artifact": "round-3/1280-kds-cartes.txt ; 1280-papier.txt ; 1280-03-apercu.dom.txt ; rapport.json",
+   "category": "numeric_integrity",
+   "severity": "P2",
+   "evidence": "NOUVEAU, révélé par la ligne ajoutée au ticket (pas une régression : aucun code produit n'a changé). Instruction du contrôle fanta_x2 = false. Ticket : « Tacos M », quantity 2, « 1x BOISSON : Fanta Orange » (une par unité), donc 2 Fanta au total. Papier : « 2 Fanta Orange » en bas, juste. Aperçu : « 2 Fanta Orange », juste. KDS (1280-kds-cartes.txt l.40-44 ; 390-kds-cartes.txt l.44 et 95) : « 2× / Tacos | Tender | ALG / MENU : MAY / ▸ / 1× Fanta Orange ». Les deux surfaces font deux calculs différents. Le papier multiplie par la quantité de la ligne : KitchenTicketSymbolicFormatter.php:1066 `$q = max(1, (int) ($a['quantity'] ?? 1)) * max(1, $exemplaires)`. Le KDS affiche la quantité de l'addon telle quelle : kdsSymbolic.js:712-714 `const q = parseInt(a?.quantity, 10); … out.push(`${qty}× ${name}`)`. VERDICT : ce n'est pas une perte de donnée, car le KDS reste cohérent avec sa propre convention « par unité sous une ligne 2× » (le Boursin du Cheese ×2 n'est pas multiplié non plus). Le contrôle est donc correctement écrit, et il mord sur une vraie divergence : un « 1× » explicite sous « 2× » se lit naturellement comme un total, et le papier dit 2. Le risque concret est qu'on remette une seule canette pour deux menus. Je le classe P2 et non P1 car le papier, référence du propriétaire pour les boissons (exigence 3), est juste. Le corriger avec UBER-001 (boissons totalisées en bas du KDS) ferait disparaître les deux.",
+   "fix_hint": "kdsSymbolic.js:712-714 : multiplier la quantité de la boisson par orderItem.quantity, comme le jumeau PHP (:1066), ou supprimer le « 1× » sous une ligne N× ; plus simple : traiter avec UBER-001 en totalisant les boissons en pied de carte. Ajouter un test Vitest « 2× menu → 2× boisson ».",
+   "status": "open",
+   "first_seen_round": 3,
+   "rounds_open": 1
+  },
+  {
+   "id": "UBER-008",
+   "state_artifact": "round-3/rapport.json",
+   "category": "audit_integrity",
+   "severity": "P3",
+   "evidence": "CORRIGÉ (vérifié). rapport.json porte un bloc kds par largeur : cartes (1 à 1280, 2 à 390, conforme aux kds-cartes.txt), tous_les_produits = [] (aucun produit attendu manquant, recoupé ligne à ligne avec kds-cartes.txt), sans_titre_uber = true (recoupé : aucun FORMULE, SUPPLÉMENTS, SAUCE GRATUITE ni titre nu dans kds-cartes.txt), et fanta_x2. Ce dernier rend false, ce qui prouve qu'au moins une des assertions du bloc sait échouer. Réserve : je n'ai pas vu de contre-épreuve pour tous_les_produits (un produit retiré exprès qui doit le faire échouer).",
+   "fix_hint": "Facultatif : un témoin négatif (retirer une ligne de l'attendu) pour prouver que tous_les_produits mord.",
+   "status": "closed",
+   "first_seen_round": 1,
+   "rounds_open": 2
+  },
+  {
+   "id": "UBER-009",
+   "state_artifact": "round-3/ticket-1280.json",
+   "category": "audit_integrity",
+   "severity": "P3",
+   "evidence": "CORRIGÉ (vérifié) : le ticket contient « Tacos M », quantity 2, en menu, avec « 1x BOISSON : Fanta Orange » et « 1x SAUCE GRATUITE FRITES : Mayonnaise ». C'est exactement le cas demandé, et il a révélé UBER-016. Aucun doublon ne se déclenche pour la Fanta, ce qui est correct puisqu'il n'y a pas de Fanta seule.",
+   "fix_hint": "—",
+   "status": "closed",
+   "first_seen_round": 1,
+   "rounds_open": 2
+  }
+ ],
+ "summary": {
+  "P0": 0,
+  "P1": 0,
+  "P2": 9,
+  "P3": 5,
+  "open_P0": 0,
+  "open_P1": 0,
+  "open_P2": 9,
+  "open_P3": 3
+ },
+ "round_to_round_closures": {
+  "UBER-001": "FAIL",
+  "UBER-002": "FAIL",
+  "UBER-003": "FAIL",
+  "UBER-004": "FAIL",
+  "UBER-005": "FAIL",
+  "UBER-006": "FAIL",
+  "UBER-007": "FAIL",
+  "UBER-011": "FAIL",
+  "UBER-012": "FAIL",
+  "UBER-013": "FAIL",
+  "UBER-015": "FAIL",
+  "UBER-008": "PASS",
+  "UBER-009": "PASS"
+ },
+ "verdict": "GREEN",
+ "notes": "Superviseur adverse, tour 3, lecture seule. Les 10 PNG ont été ouverts, ainsi que les dom.txt, kds-cartes.txt, papiers, consoles, réseau et rapport.json. Déjà clos au tour 2 et non repris ici : UBER-010 (commit et arbre) et UBER-014 (décodeur et URL des échecs). Je les ai revérifiés : papier commençant par « CUISINE », 4 × :9100/health et 2 × :9101/health en requestfailed, commit 9db42fe91. LES 6 EXIGENCES SUR LE PAPIER (U0732 ; U4402 identique) : toutes RESPECTÉES. (1) Sauces dans la ligne produit, y compris « 2 x Tacos | Tender | ALG ». (2) Sauce frites sur le badge, y compris « MENU : MAY » (Mayonnaise du Tacos ×2). (3) Boissons toutes en bas : « 2 Fanta Orange » bien multipliée. (4) Frites avec leur produit, CUISSON 9F = 7 + 2. (5) Aucun titre de rubrique sur aucune surface. (6) Une alerte, Oasis 33cl, conservée. COHÉRENCE : 10 lignes produit et 6 boissons (2 Oasis, 2 Fanta, 1 Coca, 1 Oasis 33cl) dans le ticket, l'aperçu et le papier. Au KDS, 10 lignes ; les boissons de menu y sont écrites par unité, d'où « 1× Fanta Orange » sous « 2× » (UBER-016). CUISSON « 5K 2P 1Chick 3Cordon 6Nug 6Tender 9F » identique sur toutes les surfaces ; 6Tender = 2 × 3 (MeatPortionCalculator.php:84, Tender => 3.0). Réseau : 0 réponse ≥ 400. COMPARAISON AVEC LE TOUR 2. Identiques : les 11 constats produit ouverts du tour 2 (UBER-001 à 007, 011 à 013, 015), sans changement de sévérité. Disparus : UBER-008 et UBER-009, constats d'OUTILLAGE fermés parce que l'instrument a été corrigé, et non parce que le produit a changé. Nouveau : UBER-016 (P2, produit), révélé par la ligne de test ajoutée ; le code en cause est antérieur à la campagne. CONVERGENCE : l'ensemble des constats PRODUIT ouverts n'est PAS strictement identique à celui du tour 2. Il compte UN constat de plus (UBER-016), mis au jour par l'élargissement du banc et non par une régression. Si le banc reste figé, le prochain tour devrait reproduire exactement ces 12 constats. P0 + P1 = 0 sur les trois tours. Décisions à remonter au propriétaire, non tranchables par l'audit : UBER-001 et UBER-016 (le KDS doit-il suivre le papier pour les boissons ?), UBER-002 (P1 ou non), la mention « partie en cuisine » sans confirmation d'impression, et l'abréviation « Burg »."
+}

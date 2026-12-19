@@ -94,6 +94,26 @@ class MollieStructureTest extends TestCase
         });
     }
 
+    /** [NUMÉRO CLIENT 2026-12-02] Le client lit son ticket sur la page de paiement, jamais notre série ; le rapprochement reste sur l'identifiant. */
+    public function test_le_libelle_du_paiement_porte_le_ticket_client_et_pas_la_serie(): void
+    {
+        $this->configureMollie();
+        [$customer, $order] = $this->webCardOrder(['total' => 11.80, 'source_surface' => 'web', 'order_serial_no' => '0212269999']);
+        Http::fake(['https://api.mollie.com/v2/payments' => Http::response($this->molliePaymentPayload('tr_ticket', $order->id, 'open', '11.80'), 201)]);
+
+        $this->actingAs($customer, 'sanctum')->postJson("/api/frontend/order/{$order->id}/mollie-checkout")->assertOk();
+
+        $ticket = \App\Services\Orders\CustomerTicketCode::forOrder($order->fresh());
+        $this->assertNotNull($ticket);
+        Http::assertSent(function (ClientRequest $request) use ($order, $ticket): bool {
+            $body = $request->data();
+
+            return ($body['description'] ?? null) === 'Le Cayenne — Commande '.$ticket
+                && ! str_contains((string) ($body['description'] ?? ''), '0212269999')
+                && ($body['metadata']['order_id'] ?? null) === (string) $order->id;
+        });
+    }
+
     /**
      * [OWNER 2026-08-01 · PAIEMENT DANS LA PAGE] La carte est saisie SUR NOTRE PAGE (champs
      * Mollie Components) → le front envoie un `card_token` à usage unique. Le paiement est
@@ -234,6 +254,48 @@ class MollieStructureTest extends TestCase
 
         Http::assertNothingSent();
         $this->assertSame(PaymentStatus::UNPAID, (int) $order->fresh()->payment_status);
+    }
+
+    /**
+     * [ULTRA-AUDIT 2026-09-26 · A13] `isMollieConfigured()` ne teste que des réglages
+     * TECHNIQUES (clé API + flag d'infra) — jamais le réglage MÉTIER
+     * `site_online_payment_gateway` que le propriétaire bascule lui-même (Réglages >
+     * Site > "Passerelle de paiement en ligne"). Avant ce correctif, Mollie restait
+     * réellement joignable via cet endpoint même désactivé côté admin.
+     */
+    public function test_checkout_fails_closed_503_when_online_payment_disabled_by_owner(): void
+    {
+        Http::fake();
+        $this->configureMollie();
+        [$customer, $order] = $this->webCardOrder();
+
+        \Smartisan\Settings\Facades\Settings::group('site')->set('site_online_payment_gateway', \App\Enums\Activity::DISABLE);
+
+        $this->actingAs($customer, 'sanctum')
+            ->postJson("/api/frontend/order/{$order->id}/mollie-checkout")
+            ->assertStatus(503)
+            ->assertJsonPath('message', 'Paiement en ligne désactivé.');
+
+        Http::assertNothingSent();
+        $this->assertSame(PaymentStatus::UNPAID, (int) $order->fresh()->payment_status);
+    }
+
+    /**
+     * Symétrique : le réglage ABSENT (jamais posé, comme dans tous les autres tests
+     * de cette suite) doit rester traité comme ENABLE — aucune régression silencieuse
+     * du parcours nominal existant.
+     */
+    public function test_checkout_still_succeeds_when_online_payment_setting_absent(): void
+    {
+        $this->configureMollie();
+        [$customer, $order] = $this->webCardOrder(['total' => 9.50]);
+        $payload = $this->molliePaymentPayload('tr_absent_setting', $order->id, 'open', '9.50');
+        Http::fake(['https://api.mollie.com/v2/payments' => Http::response($payload, 201)]);
+
+        $this->actingAs($customer, 'sanctum')
+            ->postJson("/api/frontend/order/{$order->id}/mollie-checkout")
+            ->assertOk()
+            ->assertJsonPath('payment_id', 'tr_absent_setting');
     }
 
     public function test_checkout_refuses_foreign_order_and_non_card_order(): void

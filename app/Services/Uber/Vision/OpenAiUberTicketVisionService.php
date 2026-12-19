@@ -2,6 +2,7 @@
 
 namespace App\Services\Uber\Vision;
 
+use App\Services\Uber\UberTicketRubriques;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -39,13 +40,18 @@ restaurant français. Plusieurs images peuvent composer UN SEUL ticket : lis-les
 rends UNE seule commande, sans répéter une ligne vue sur deux photos qui se chevauchent.
 
 Réponds en JSON STRICT, un objet unique de la forme :
-{"customer_name":string,"display_id":string,"order_type":string,
+{"texte_lu":[string],"customer_name":string,"display_id":string,"order_type":string,
  "items":[{"title":string,"quantity":number,"options":[string],"note":string}],
  "total":number}
 
+AVANT TOUT : remplis d'abord texte_lu en recopiant, ligne par ligne, le texte réellement VISIBLE sur
+les images. S'il n'y a aucun texte de ticket lisible (image unie, noire, floue, autre objet), réponds
+exactement {"texte_lu":[],"customer_name":"","display_id":"","order_type":"","items":[]} et RIEN d'autre.
+Les noms cités en exemple dans cette consigne ne sont PAS sur le ticket : ne les rends que si tu les LIS.
+
 Règles impératives :
 - customer_name = le prénom/nom du CLIENT écrit sur la commande. Vide si absent.
-- display_id = le numéro/code de commande affiché (ex. "#A1B2C"). Vide si absent.
+- display_id = le numéro/code de commande affiché sur le ticket. Vide si absent.
 - order_type = "delivery" si livraison, "pickup" si retrait au comptoir, sinon "".
 - title = le nom du produit RECOPIÉ MOT POUR MOT depuis le ticket. Ne traduis pas, ne corrige
   pas, ne remplace pas par un produit approchant.
@@ -56,9 +62,12 @@ Règles impératives :
   1 seulement si aucun nombre n'est écrit devant le produit.
 - options = la liste des choix/suppléments/sauces/boissons imprimés SOUS le produit, un par
   entrée, recopiés tels quels.
-- Les titres de RUBRIQUE en capitales (PAIN, SAUCE, CRUDITÉS, BOISSON, SUPPLÉMENTS, VIANDE) ne
-  sont PAS des produits : ils annoncent les options du produit écrit AU-DESSUS. Ne crée jamais
-  une ligne d'items pour eux ; range ce qui les suit dans les options de ce produit.
+- Les titres de RUBRIQUE en capitales (PAIN, SAUCE, CRUDITÉS, BOISSON, SUPPLÉMENTS, VIANDE,
+  SAUCE FRITES, DESSERT…) ne sont PAS des produits : ils annoncent les options du produit écrit
+  AU-DESSUS. Ne crée jamais une ligne d'items pour eux. Recopie CHAQUE titre de rubrique DANS
+  options, tel qu'il est imprimé et à sa place, juste avant les choix qu'il annonce (ex. "SAUCE",
+  "1x Algérienne", "1x Harissa", "SAUCE FRITES", "1x Ketchup") : c'est lui qui dit si une sauce
+  va dans le sandwich ou avec les frites.
 - note = l'instruction libre du client pour cette ligne ("sans oignons"...). Vide si absente.
 - total = le montant total du ticket en euros, ou omets le champ si tu ne le lis pas.
 - N'INVENTE RIEN. Un champ illisible se laisse VIDE. Une ligne illisible se laisse hors du
@@ -90,15 +99,15 @@ TXT;
         $sortie = [];
 
         foreach ($items as $item) {
-            $titre = self::sansAccents(mb_strtolower(trim((string) $item['title'])));
-            $estRubrique = (bool) preg_match(
-                '/^(pains?|sauces?|crudites?|boissons?|supplements?|garnitures?|viandes?|accompagnements?|choix|options?|extras?)$/u',
-                $titre
-            );
+            // [SAUCES FRITES UBER 2026-11-20] « SAUCE FRITES » lu comme un article est aussi une
+            // rubrique ; et ses choix gardent son nom en étiquette, sinon le Ketchup des frites
+            // rejoindrait les sauces du sandwich (voir UberTicketRubriques).
+            $estRubrique = UberTicketRubriques::estArticleRubrique((string) $item['title'], $item['options'] !== []);
 
             if ($estRubrique && $sortie !== []) {
                 $dernier = count($sortie) - 1;
-                foreach ($item['options'] as $o) {
+                $titreRubrique = mb_strtoupper(trim((string) $item['title']), 'UTF-8');
+                foreach (UberTicketRubriques::attacher(array_merge([$titreRubrique], $item['options'])) as $o) {
                     $sortie[$dernier]['options'][] = $o;
                 }
                 if (($item['note'] ?? '') !== '') {
@@ -112,38 +121,6 @@ TXT;
         }
 
         return $sortie;
-    }
-
-    /**
-     * Une étiquette de rubrique SANS valeur — « CRUDITÉS » seul, pas « CRUDITÉS : Salade ».
-     *
-     * ⚠️ LA CASSE EST LE SEUL DISCRIMINANT FIABLE, et l'oublier coûte cher : « Pain » est à la
-     * fois un titre de rubrique ET un vrai choix de la carte (Pain ou Galette). Une première
-     * version filtrait sans regarder la casse : elle a effacé le pain d'un menu réel, mesuré sur
-     * la commande E63F5 — la cuisine ne savait plus sur quoi servir le sandwich. Le ticket, lui,
-     * imprime la rubrique en CAPITALES et la valeur en casse normale. On s'aligne sur le papier.
-     */
-    private static function estEtiquetteNue(string $texte): bool
-    {
-        $brut = trim($texte);
-
-        // Une valeur (« Pain », « 1x Pain ») n'est jamais tout en capitales sur le ticket.
-        if ($brut !== mb_strtoupper($brut, 'UTF-8')) {
-            return false;
-        }
-
-        return (bool) preg_match(
-            '/^(pains?|sauces?|crudites?|boissons?|supplements?|garnitures?|viandes?|accompagnements?|choix|options?|extras?)$/u',
-            self::sansAccents(mb_strtolower($brut))
-        );
-    }
-
-    /** Minuscules ASCII : « CRUDITÉS » et « crudites » doivent se reconnaître. */
-    private static function sansAccents(string $s): string
-    {
-        $t = @iconv('UTF-8', 'ASCII//TRANSLIT', $s);
-
-        return is_string($t) ? preg_replace('/[^a-z0-9\s]/', '', mb_strtolower($t)) ?? $s : $s;
     }
 
     public function driverName(): string
@@ -176,26 +153,134 @@ TXT;
             return self::emptyTicket();
         }
 
-        $response = Http::withToken($key)
-            ->timeout((int) config('services.openai.timeout', 30))
-            ->acceptJson()
-            ->post(rtrim((string) config('services.openai.base_url', 'https://api.openai.com/v1'), '/').'/chat/completions', [
-                'model' => (string) config('services.openai.model', 'gpt-4o-mini'),
-                'temperature' => 0,
-                'response_format' => ['type' => 'json_object'],
-                'messages' => [[
-                    'role' => 'user',
-                    'content' => array_merge([['type' => 'text', 'text' => self::PROMPT]], $images),
-                ]],
-            ]);
+        // [LECTEUR EN PANNE 2026-12-06 · propriétaire « toujours ticket illisible alors que c'est bien lisible »]
+        // Le 2026-12-05, le fournisseur a retiré le modèle configuré (404 « no longer available ») : chaque scan
+        // rendait un ticket VIDE, affiché « Ticket illisible — reprenez la photo ». Le personnel reprenait des
+        // photos parfaites pour rien. Désormais : on essaie les modèles de secours dans l'ordre, et si AUCUN ne
+        // répond, on lève une erreur qui dit la vérité (le lecteur est en panne, pas la photo).
+        // [LECTEUR 2026-12-16 · propriétaire « ticket uber tjr ne se lise pas »] Une réponse 200 n'est pas une
+        // lecture : contenu vide, texte libre ou JSON coupé font essayer le modèle suivant. Le temps
+        // total est borné pour que la tablette reçoive une réponse avant la coupure du serveur web (60 s).
+        $fin = microtime(true) + (int) config('services.openai.budget', 50);
+        $erreurs = [];
+        foreach (self::modeles() as $rang => $modele) {
+            $reste = (int) floor($fin - microtime(true));
+            if ($rang > 0 && $reste < 5) {
+                $erreurs[] = 'temps de lecture épuisé';
+                break;
+            }
 
-        if (! $response->successful()) {
-            Log::warning('[UberTicketVision] réponse non-2xx', ['status' => $response->status()]);
+            try {
+                $response = Http::withToken($key)
+                    ->timeout(max(5, min((int) config('services.openai.timeout', 30), $reste)))
+                    ->acceptJson()
+                    ->post(rtrim((string) config('services.openai.base_url', 'https://api.openai.com/v1'), '/').'/chat/completions', [
+                        'model' => $modele,
+                        'temperature' => 0,
+                        // Sans plafond, le fournisseur réserve la réponse MAXIMALE du modèle et refuse (402)
+                        // dès que le crédit restant ne la couvre pas. 8000 laisse large à un long ticket.
+                        'max_tokens' => 8000,
+                        'response_format' => ['type' => 'json_object'],
+                        'messages' => [[
+                            'role' => 'user',
+                            'content' => array_merge([['type' => 'text', 'text' => self::PROMPT]], $images),
+                        ]],
+                    ]);
+            } catch (\Throwable $e) {
+                Log::warning('[UberTicketVision] appel impossible', ['model' => $modele, 'error' => $e->getMessage()]);
+                $erreurs[] = $modele.' : '.mb_substr($e->getMessage(), 0, 120);
 
-            return self::emptyTicket();
+                continue;
+            }
+
+            if (! $response->successful()) {
+                $detail = mb_substr((string) ($response->json('error.message') ?? ''), 0, 120);
+                Log::warning('[UberTicketVision] réponse non-2xx', ['model' => $modele, 'status' => $response->status(), 'error' => $detail]);
+                $erreurs[] = $modele.' : erreur '.$response->status().($detail !== '' ? ' ('.$detail.')' : '');
+
+                continue;
+            }
+
+            $decoded = self::decoder((string) $response->json('choices.0.message.content', ''));
+            if ($decoded === null) {
+                Log::warning('[UberTicketVision] réponse incompréhensible', ['model' => $modele]);
+                $erreurs[] = $modele.' : réponse incompréhensible';
+
+                continue;
+            }
+
+            // « Zéro ligne » proprement dit est DÉFINITIF : demander un second avis sur une image sans texte,
+            // c'est inviter un autre modèle à inventer une commande (constaté le 2026-12-16).
+            return self::normalize($decoded);
         }
 
-        return self::normalize(json_decode((string) $response->json('choices.0.message.content', ''), true));
+        throw new RuntimeException(self::PANNE_LECTEUR.' — '.implode(' ; ', $erreurs));
+    }
+
+    /** Le JSON du ticket, même entouré de balises de code ou d'une phrase. Null s'il est absent ou coupé. */
+    private static function decoder(string $contenu): ?array
+    {
+        $debut = strpos($contenu, '{');
+        $dernier = strrpos($contenu, '}');
+        if ($debut === false || $dernier === false) {
+            return null;
+        }
+        $decoded = json_decode(substr($contenu, $debut, $dernier - $debut + 1), true);
+
+        if (! is_array($decoded) || ! array_key_exists('items', $decoded)) {
+            return null;
+        }
+
+        // Des lignes « lues » sur une image où aucun texte n'a été recopié sont inventées : rien n'en est gardé.
+        if (($decoded['texte_lu'] ?? null) === []) {
+            return ['items' => []];
+        }
+
+        return $decoded;
+    }
+
+    /**
+     * Début du message d'erreur quand le LECTEUR ne répond pas (jamais la photo). L'écran de capture s'en sert
+     * pour ne pas dire « ticket illisible » à tort.
+     */
+    public const PANNE_LECTEUR = 'Le lecteur automatique ne répond pas, la photo n\'est pas en cause';
+
+    /**
+     * Secours INTÉGRÉS par fournisseur : la lecture ne doit pas dépendre d'une ligne ajoutée au `.env` de
+     * production. Retenus le 2026-12-16 : 5 images sans texte refusées et 5 tickets d'épreuve lus, chacun.
+     */
+    private const SECOURS_PAR_HOTE = [
+        'openrouter.ai' => ['google/gemini-3.8-flash', 'openai/gpt-4o-mini'],
+        'api.openai.com' => ['gpt-4o-mini'],
+    ];
+
+    /** Modèles qui INVENTENT une commande sur une image sans texte (4 fois sur 5) : écartés, même réglés. */
+    private const MODELES_ECARTES = ['openai/gpt-4.1-mini', 'gpt-4.1-mini'];
+
+    /**
+     * Modèle principal, puis secours réglés (`OPENAI_VISION_FALLBACK_MODELS`, séparés par des virgules),
+     * puis secours intégrés du fournisseur — sans doublon ni vide.
+     *
+     * @return list<string>
+     */
+    public static function modeles(): array
+    {
+        $secours = config('services.openai.fallback_models', []);
+        if (is_string($secours)) {
+            $secours = explode(',', $secours);
+        }
+
+        $hote = (string) parse_url((string) config('services.openai.base_url', 'https://api.openai.com/v1'), PHP_URL_HOST);
+
+        $liste = array_merge(
+            [(string) config('services.openai.model', 'gpt-4o-mini')],
+            (array) $secours,
+            self::SECOURS_PAR_HOTE[$hote] ?? []
+        );
+
+        $liste = array_filter(array_map(static fn ($m): string => trim((string) $m), $liste), static fn (string $m): bool => $m !== '');
+
+        return array_values(array_unique(array_diff($liste, self::MODELES_ECARTES)));
     }
 
     /** Encode une photo en data-URI base64. Null si illisible — jamais d'exception ici. */
@@ -246,17 +331,17 @@ TXT;
                 if ($opt === '') {
                     continue;
                 }
-                // [RUBRIQUES 2026-08-12] Un en-tête SEUL n'est pas un choix du client. Mesuré sur
-                // la commande réelle E63F5 : la lecture rendait « PAIN », « SAUCE », « CRUDITÉS »,
-                // « BOISSON » en plus de leurs valeurs, et la cuisine recevait « + SAUCE
-                // + CRUDITÉS » — deux suppléments fantômes par ligne, à côté des vrais.
-                // On ne jette QUE l'étiquette nue : « PAIN: Galette » porte une valeur, il reste.
-                // Aucune information ne se perd, la valeur suit toujours sur la ligne d'après.
-                if (self::estEtiquetteNue($opt)) {
-                    continue;
-                }
                 $options[] = $opt;
             }
+            // [RUBRIQUES 2026-08-12] Un en-tête SEUL n'est pas un choix du client. Mesuré sur la
+            // commande réelle E63F5 : la lecture rendait « PAIN », « SAUCE », « CRUDITÉS »,
+            // « BOISSON » en plus de leurs valeurs, et la cuisine recevait « + SAUCE + CRUDITÉS »
+            // — deux suppléments fantômes par ligne, à côté des vrais.
+            // [SAUCES FRITES UBER 2026-11-20 · owner] … mais il dit à QUI appartient le choix qui
+            // le suit. Le jeter rangeait la sauce des frites avec celles du sandwich : le titre
+            // devient donc l'ÉTIQUETTE des choix suivants (« 1x SAUCE FRITES : Ketchup »), puis
+            // disparaît. Aucune valeur ne se perd ; aucun titre ne devient un supplément.
+            $options = UberTicketRubriques::attacher($options);
             $quantity = max(1, (int) ($line['quantity'] ?? 1));
 
             // [QUANTITÉ EN TÊTE 2026-08-12] Filet de sécurité : le ticket Uber écrit la quantité
@@ -287,7 +372,8 @@ TXT;
             'display_id' => trim((string) ($decoded['display_id'] ?? '')),
             'order_type' => strtolower(trim((string) ($decoded['order_type'] ?? ''))),
             'items' => $items,
-            'total' => is_numeric($total) ? (float) $total : null,
+            // Tout ticket Uber porte un montant payé : un « 0 » veut dire « pas lu » (alerte « ticket coupé »).
+            'total' => is_numeric($total) && (float) $total > 0 ? (float) $total : null,
         ];
     }
 

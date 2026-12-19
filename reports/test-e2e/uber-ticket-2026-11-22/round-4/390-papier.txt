@@ -1,0 +1,62 @@
+CUISINE
+*** UBER EATS ***
+------------------------------------------------
+CUISSON
+5K 2P 1Chick 3Cordon 6Nug 6Tender 9F
+------------------------------------------------
+U8889
+*** LIVRAISON ***
+Client : Sully D.
+21:26
+================================================
+  S | TER | K Cordon |
+  ST | BBQ
+   MENU : KTP 
+
+  S | TER | K Cordon |
+  ST | HAN SAM
+   MENU : HAN 
+   [Sans oignons] 
+
+   MENU ENFANT NUGGETS 
+   | KTP 
+   MENU : KTP 
+
+  Tacos | P | BL FRO
+   FRITES : AME 
+
+  # 2 x CHEESE BURGER |
+  Burg
+   FRITES : Burg 
+   Boursin 
+
+  G | TER | K Cordon |
+  AND
+
+  2 x Tacos | Tender |
+  ALG
+   MENU : MAY 
+
+  CHICKEN BURGER | AME
+   MENU : KTP 
+
+------------------------------------------------
+  BOISSONS / DESSERTS
+    1 Oasis Tropical
+    1 Oasis Tropical
+    2 Fanta Orange
+    1 Coca-Cola 33cl
+
+  Tiramisu
+
+  Oasis Tropical 33cl
+
+
+
+
+
+
+
+
+
+

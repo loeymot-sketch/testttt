@@ -99,6 +99,13 @@ class KitchenTicketOnionCuitSymbolTest extends TestCase
         $len = strlen($bytes);
         while ($i < $len) {
             $c = $bytes[$i];
+            // [OWNER 2026-11-22] GS B n (lecture inversée) : 3 octets de commande, AUCUN caractère imprimé.
+            // Sans ce saut, le « B » comptait comme une lettre et faussait la largeur des bandes inversées.
+            if ($c === "\x1D" && $i + 2 < $len && $bytes[$i + 1] === 'B') {
+                $i += 3;
+
+                continue;
+            }
             if ($c === "\x1D" && $i + 2 < $len && $bytes[$i + 1] === '!') {
                 $n = ord($bytes[$i + 2]);
                 $wmul = (($n >> 4) & 0x07) + 1;

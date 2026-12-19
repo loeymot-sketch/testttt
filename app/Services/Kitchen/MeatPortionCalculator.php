@@ -229,7 +229,7 @@ final class MeatPortionCalculator
         $iSupp = 0;
         foreach (($snapshot['extras'] ?? []) as $e) {
             $nomExtra = (string) ($e['extra_name'] ?? $e['name'] ?? '');
-            if (! preg_match('/viande\s*suppl/iu', $nomExtra)) {
+            if (! preg_match('/viande\s*(?:suppl|en\s+plus)/iu', $nomExtra)) { // « Viande en plus » = même extra (Cayenne, Suprême)
                 continue;
             }
             $n = max(1, (int) ($e['quantity'] ?? 1));
@@ -460,7 +460,10 @@ final class MeatPortionCalculator
                 $taille .= ' '.(string) ($l['variation_name'] ?? $l['name'] ?? $l['value'] ?? '');
             }
 
-            return $grande($itemName.$taille) ? 2 : 1;
+            // [OWNER 2026-11-22 · « le bol frites consomme exactement deux frites, la grande frite pareil »]
+            // Un BOL de frites plonge DEUX portions au bain, comme une grande : il en comptait UNE, et le
+            // cuisinier en lançait une de moins que ce que le bol consomme (le stock suit ce même calcul).
+            return ($this->estBol($itemName) || $grande($itemName.$taille)) ? 2 : 1;
         }
 
         // (C) Frite portée par un MENU / une FORMULE (canal addon — borne, web).
